@@ -1,6 +1,35 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, User, Mail, Calendar, Shield, Edit2, Save, X, Camera } from 'lucide-react';
+import { ArrowLeft, User, Mail, Calendar, Shield, Edit2, Save, X, Camera, LogOut, Sparkles } from 'lucide-react';
 import axios from 'axios';
+
+const getCookie = (n) => { const v=`; ${document.cookie}`; const p=v.split(`; ${n}=`); if(p.length===2) return p.pop().split(';').shift(); return null; };
+
+const InfoBlock = ({ icon:Icon, label, value, color='#818cf8' }) => (
+  <div>
+    <div style={{ fontSize:'0.75rem', fontWeight:600, color:'rgba(255,255,255,0.45)',
+      letterSpacing:'0.05em', marginBottom:6 }}>{label}</div>
+    <div style={{ display:'flex', alignItems:'center', gap:10, padding:'11px 14px',
+      borderRadius:'12px', background:'rgba(255,255,255,0.05)',
+      border:'1px solid rgba(255,255,255,0.10)' }}>
+      <Icon size={15} style={{ color, flexShrink:0 }} />
+      <span style={{ color:'rgba(255,255,255,0.85)', fontSize:'0.9rem', fontWeight:500 }}>{value}</span>
+    </div>
+  </div>
+);
+
+const GInput = ({ icon:Icon, type='text', value, onChange, placeholder, required }) => (
+  <div style={{ position:'relative' }}>
+    <Icon size={15} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)',
+      color:'rgba(255,255,255,0.35)', pointerEvents:'none', zIndex:1 }} />
+    <input type={type} value={value} onChange={onChange} placeholder={placeholder} required={required}
+      style={{ width:'100%', padding:'11px 12px 11px 38px', borderRadius:'11px',
+        background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+        color:'rgba(255,255,255,0.90)', fontSize:'0.875rem', outline:'none',
+        fontFamily:"'Inter',sans-serif", transition:'border-color 240ms ease, box-shadow 240ms ease' }}
+      onFocus={e=>{ e.target.style.borderColor='#6366f1'; e.target.style.boxShadow='0 0 0 3px rgba(99,102,241,0.18)'; e.target.style.background='rgba(99,102,241,0.08)'; }}
+      onBlur={e=>{ e.target.style.borderColor='rgba(255,255,255,0.14)'; e.target.style.boxShadow='none'; e.target.style.background='rgba(255,255,255,0.06)'; }} />
+  </div>
+);
 
 const Profile = ({ onBack = () => {} }) => {
   const [user, setUser] = useState(null);
@@ -8,344 +37,253 @@ const Profile = ({ onBack = () => {} }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
-  const [editData, setEditData] = useState({
-    name: '',
-    email: ''
-  });
+  const [editData, setEditData] = useState({ name:'', email:'' });
 
-  // Get cookie function
-  const getCookie = (name) => {
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop().split(';').shift();
-    return null;
-  };
-
-  // Load user data on component mount
   useEffect(() => {
-    const userCookie = getCookie('user');
-    if (userCookie) {
-      try {
-        const userData = JSON.parse(userCookie);
-        setUser(userData);
-        setEditData({
-          name: userData.name || '',
-          email: userData.email || ''
-        });
-      } catch (error) {
-        console.error('Error parsing user data:', error);
-      }
-    }
+    const uc = getCookie('user');
+    if (uc) { try { const u=JSON.parse(uc); setUser(u); setEditData({ name:u.name||'', email:u.email||'' }); } catch {} }
   }, []);
 
-  // Show message function
-  const showMessage = (msg, type) => {
-    setMessage(msg);
-    setMessageType(type);
-    setTimeout(() => {
-      setMessage('');
-      setMessageType('');
-    }, 3000);
-  };
+  const showMsg = (msg, type) => { setMessage(msg); setMessageType(type); setTimeout(()=>{ setMessage(''); setMessageType(''); },3000); };
 
-  // Handle profile update
-  const handleUpdateProfile = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-
+  const handleUpdate = async (e) => {
+    e.preventDefault(); setLoading(true);
     try {
-      const token = getCookie('token');
-      if (!token) {
-        showMessage('Please login again', 'error');
-        return;
-      }
-
-      // Here you would typically call a backend API to update the profile
-      // For now, we'll just update the cookie data
-      const updatedUser = {
-        ...user,
-        name: editData.name,
-        email: editData.email
-      };
-
-      // Update cookie
-      document.cookie = `user=${JSON.stringify(updatedUser)}; path=/; max-age=${24 * 60 * 60}`;
-      
-      setUser(updatedUser);
-      setIsEditing(false);
-      showMessage('Profile updated successfully!', 'success');
-
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      showMessage('Failed to update profile', 'error');
-    } finally {
-      setLoading(false);
-    }
+      const updated = { ...user, name:editData.name, email:editData.email };
+      document.cookie = `user=${JSON.stringify(updated)}; path=/; max-age=${24*60*60}`;
+      setUser(updated); setIsEditing(false);
+      showMsg('Profile updated!','success');
+    } catch { showMsg('Failed to update profile','error'); }
+    finally { setLoading(false); }
   };
 
-  // Handle logout
   const handleLogout = () => {
-    // Clear cookies
     document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
     document.cookie = 'user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-    
-    showMessage('Logged out successfully', 'success');
-    setTimeout(() => {
-      onBack(); // Navigate back to landing page
-    }, 1000);
+    showMsg('Logged out','success');
+    setTimeout(() => onBack(), 1000);
   };
 
-  // Format date for display
-  const formatDate = (dateString) => {
-    if (!dateString) return 'Not available';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-  };
+  const fmtDate = (d) => { if(!d) return 'Not available'; return new Date(d).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}); };
 
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading profile...</p>
-        </div>
+  if (!user) return (
+    <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center',
+      background:'linear-gradient(145deg,#050816 0%,#0d0b2e 50%,#0a1628 100%)' }}>
+      <div style={{ textAlign:'center' }}>
+        <div style={{ width:44,height:44,borderRadius:'50%',border:'3px solid rgba(99,102,241,0.25)',borderTopColor:'#6366f1',
+          animation:'spin 0.8s linear infinite',margin:'0 auto 1rem' }} />
+        <p style={{ color:'rgba(255,255,255,0.55)' }}>Loading profile…</p>
       </div>
-    );
-  }
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6 lg:p-8">
-      <div className="max-w-4xl mx-auto">
+    <div style={{ minHeight:'100vh', padding:'1.5rem', fontFamily:"'Inter',sans-serif",
+      background:'linear-gradient(145deg,#050816 0%,#0d0b2e 50%,#0a1628 100%)', position:'relative' }}>
+
+      {/* Orbs */}
+      <div style={{ position:'fixed', inset:0, pointerEvents:'none', overflow:'hidden', zIndex:0 }}>
+        <div style={{ position:'absolute', top:'-10%', right:'-8%', width:'420px', height:'420px', borderRadius:'50%',
+          background:'radial-gradient(circle,rgba(99,102,241,0.22) 0%,transparent 70%)', filter:'blur(80px)',
+          animation:'pulse-slow 10s ease-in-out infinite' }} />
+        <div style={{ position:'absolute', bottom:'-10%', left:'-8%', width:'380px', height:'380px', borderRadius:'50%',
+          background:'radial-gradient(circle,rgba(139,92,246,0.18) 0%,transparent 70%)', filter:'blur(80px)',
+          animation:'pulse-slow 12s ease-in-out infinite 3s' }} />
+      </div>
+
+      <div style={{ maxWidth:'1000px', margin:'0 auto', position:'relative', zIndex:1 }}>
         {/* Header */}
-        <div className="mb-8">
-          <button
-            onClick={onBack}
-            className="flex items-center text-gray-600 hover:text-gray-800 transition-colors mb-4"
-          >
-            <ArrowLeft className="h-5 w-5 mr-2" />
-            Back to Dashboard
+        <div style={{ marginBottom:'2rem', animation:'slide-up 0.5s ease both' }}>
+          <button onClick={onBack}
+            style={{ display:'inline-flex', alignItems:'center', gap:7, padding:'9px 16px',
+              borderRadius:'11px', background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.16)',
+              color:'rgba(255,255,255,0.75)', cursor:'pointer', fontSize:'0.875rem',
+              marginBottom:'1.25rem', backdropFilter:'blur(12px)', transition:'all 200ms ease' }}
+            onMouseEnter={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.13)'; e.currentTarget.style.transform='translateX(-3px)'; }}
+            onMouseLeave={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.07)'; e.currentTarget.style.transform=''; }}>
+            <ArrowLeft size={15}/> Back to Dashboard
           </button>
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-800">
-            My Profile
+          <h1 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'clamp(1.8rem,4vw,2.4rem)',
+            fontWeight:800, color:'#fff', marginBottom:'0.3rem' }}>
+            My{' '}
+            <span style={{ background:'linear-gradient(135deg,#818cf8,#c084fc,#f472b6)',
+              WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+              Profile
+            </span>
           </h1>
-          <p className="text-gray-600 mt-2">
-            Manage your account information and preferences
-          </p>
+          <p style={{ color:'rgba(255,255,255,0.50)', fontSize:'0.95rem' }}>Manage your account information</p>
         </div>
 
-        {/* Message Display */}
+        {/* Message */}
         {message && (
-          <div className={`mb-6 p-4 rounded-xl text-center ${
-            messageType === 'success' 
-              ? 'bg-green-100 text-green-700 border border-green-200' 
-              : 'bg-red-100 text-red-700 border border-red-200'
-          }`}>
-            {message}
+          <div style={{ marginBottom:'1.5rem', padding:'12px 16px', borderRadius:'13px', textAlign:'center',
+            fontSize:'0.875rem', fontWeight:500, animation:'slide-up 0.3s ease both',
+            background: messageType==='success'?'rgba(16,185,129,0.18)':'rgba(239,68,68,0.18)',
+            border:`1px solid ${messageType==='success'?'rgba(16,185,129,0.40)':'rgba(239,68,68,0.40)'}`,
+            color: messageType==='success'?'#6ee7b7':'#fca5a5' }}>
+            {messageType==='success'?'✓ ':'✗ '}{message}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Profile Card */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-2xl shadow-lg p-6 text-center">
-              {/* Profile Avatar */}
-              <div className="relative mb-6">
-                <div className="w-24 h-24 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-2xl mx-auto">
+        <div style={{ display:'grid', gridTemplateColumns:'280px 1fr', gap:'1.5rem' }}
+          className="profile-grid">
+
+          {/* Left — avatar card */}
+          <div style={{ animation:'card-entrance 0.6s ease both' }}>
+            <div style={{ background:'rgba(255,255,255,0.06)', backdropFilter:'blur(24px)',
+              border:'1px solid rgba(255,255,255,0.14)', borderRadius:'20px', padding:'1.75rem',
+              textAlign:'center', position:'relative', overflow:'hidden' }}>
+              {/* Shimmer */}
+              <div style={{ position:'absolute', inset:0, background:'linear-gradient(135deg,rgba(255,255,255,0.08) 0%,transparent 60%)', pointerEvents:'none' }} />
+              {/* Top gradient bar */}
+              <div style={{ position:'absolute', top:0, left:0, right:0, height:80,
+                background:'linear-gradient(180deg,rgba(99,102,241,0.30) 0%,transparent 100%)' }} />
+
+              {/* Avatar */}
+              <div style={{ position:'relative', display:'inline-block', marginBottom:'1.25rem', marginTop:'0.5rem' }}>
+                <div style={{ width:80, height:80, borderRadius:'50%', margin:'0 auto',
+                  background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+                  display:'flex', alignItems:'center', justifyContent:'center',
+                  color:'#fff', fontWeight:800, fontSize:'1.75rem',
+                  boxShadow:'0 0 30px rgba(99,102,241,0.55), 0 8px 24px rgba(0,0,0,0.40)' }}>
                   {user.name?.charAt(0).toUpperCase()}
                 </div>
-                <button className="absolute bottom-0 right-1/2 transform translate-x-1/2 translate-y-1/2 bg-white rounded-full p-2 shadow-lg hover:shadow-xl transition-all duration-200">
-                  <Camera className="h-4 w-4 text-gray-600" />
-                </button>
+                <div style={{ position:'absolute', bottom:0, right:0, width:26, height:26, borderRadius:'50%',
+                  background:'rgba(255,255,255,0.12)', backdropFilter:'blur(8px)',
+                  border:'2px solid rgba(255,255,255,0.25)', display:'flex', alignItems:'center',
+                  justifyContent:'center', cursor:'pointer' }}>
+                  <Camera size={12} style={{ color:'rgba(255,255,255,0.70)' }} />
+                </div>
               </div>
 
-              {/* User Info */}
-              <h2 className="text-xl font-bold text-gray-900 mb-2">{user.name}</h2>
-              <p className="text-gray-600 mb-4">{user.email}</p>
-              
-              {/* Role Badge */}
-              <div className="mb-6">
-                <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-                  user.role === 'admin' 
-                    ? 'bg-purple-100 text-purple-800' 
-                    : 'bg-blue-100 text-blue-800'
-                }`}>
-                  <Shield className="h-4 w-4 mr-1" />
-                  {user.role === 'admin' ? 'Administrator' : 'Member'}
-                </span>
+              <h2 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.1rem',
+                color:'#fff', marginBottom:'0.3rem', position:'relative' }}>{user.name}</h2>
+              <p style={{ fontSize:'0.8rem', color:'rgba(255,255,255,0.50)', marginBottom:'1rem', position:'relative' }}>{user.email}</p>
+
+              {/* Role badge */}
+              <div style={{ display:'inline-flex', alignItems:'center', gap:5, padding:'4px 14px',
+                borderRadius:'9999px', marginBottom:'1.5rem', position:'relative',
+                background: user.role==='admin' ? 'rgba(139,92,246,0.25)' : 'rgba(99,102,241,0.22)',
+                border: `1px solid ${user.role==='admin'?'rgba(139,92,246,0.45)':'rgba(99,102,241,0.40)'}`,
+                color: user.role==='admin'?'#c4b5fd':'#a5b4fc', fontSize:'0.75rem', fontWeight:700 }}>
+                <Shield size={12}/> {user.role==='admin'?'Administrator':'Member'}
               </div>
 
               {/* Actions */}
-              <div className="space-y-3">
-                <button
-                  onClick={() => setIsEditing(!isEditing)}
-                  className="w-full bg-gradient-to-r from-blue-500 to-purple-500 text-white py-2 px-4 rounded-lg hover:from-blue-600 hover:to-purple-600 transition-all duration-200 flex items-center justify-center gap-2"
-                >
-                  <Edit2 className="h-4 w-4" />
-                  {isEditing ? 'Cancel Edit' : 'Edit Profile'}
+              <div style={{ display:'flex', flexDirection:'column', gap:8, position:'relative' }}>
+                <button onClick={() => setIsEditing(!isEditing)}
+                  style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:7,
+                    padding:'10px', borderRadius:'11px', border:'none', cursor:'pointer',
+                    background:'linear-gradient(135deg,#6366f1,#8b5cf6)',
+                    color:'#fff', fontWeight:600, fontSize:'0.875rem',
+                    boxShadow:'0 4px 16px rgba(99,102,241,0.35)', transition:'all 220ms ease' }}
+                  onMouseEnter={e=>{ e.currentTarget.style.transform='translateY(-1px)'; e.currentTarget.style.boxShadow='0 8px 24px rgba(99,102,241,0.50)'; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 16px rgba(99,102,241,0.35)'; }}>
+                  <Edit2 size={14}/> {isEditing?'Cancel Edit':'Edit Profile'}
                 </button>
-                
-                <button
-                  onClick={handleLogout}
-                  className="w-full bg-red-500 text-white py-2 px-4 rounded-lg hover:bg-red-600 transition-all duration-200"
-                >
-                  Logout
+                <button onClick={handleLogout}
+                  style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:7,
+                    padding:'10px', borderRadius:'11px', border:'1px solid rgba(239,68,68,0.30)',
+                    background:'rgba(239,68,68,0.12)', cursor:'pointer',
+                    color:'#fca5a5', fontWeight:600, fontSize:'0.875rem', transition:'all 220ms ease' }}
+                  onMouseEnter={e=>{ e.currentTarget.style.background='rgba(239,68,68,0.22)'; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.background='rgba(239,68,68,0.12)'; }}>
+                  <LogOut size={14}/> Logout
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Profile Details */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl shadow-lg p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-6">Account Information</h3>
-              
+          {/* Right — details */}
+          <div style={{ display:'flex', flexDirection:'column', gap:'1.5rem', animation:'card-entrance 0.6s ease both 0.1s' }}>
+            {/* Account info */}
+            <div style={{ background:'rgba(255,255,255,0.06)', backdropFilter:'blur(24px)',
+              border:'1px solid rgba(255,255,255,0.14)', borderRadius:'20px', padding:'1.75rem', position:'relative', overflow:'hidden' }}>
+              <div style={{ position:'absolute', inset:0, background:'linear-gradient(135deg,rgba(255,255,255,0.06) 0%,transparent 60%)', pointerEvents:'none' }} />
+              <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.1rem',
+                color:'#fff', marginBottom:'1.5rem', position:'relative',
+                display:'flex', alignItems:'center', gap:8 }}>
+                <Sparkles size={16} style={{ color:'#c084fc' }} />
+                Account Information
+              </h3>
+
               {isEditing ? (
-                /* Edit Form */
-                <form onSubmit={handleUpdateProfile} className="space-y-6">
+                <form onSubmit={handleUpdate} style={{ display:'flex', flexDirection:'column', gap:'1rem', position:'relative' }}>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Full Name
-                    </label>
-                    <div className="relative">
-                      <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-                      <input
-                        type="text"
-                        value={editData.name}
-                        onChange={(e) => setEditData({...editData, name: e.target.value})}
-                        className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        required
-                      />
-                    </div>
+                    <label style={{ display:'block', fontSize:'0.78rem', fontWeight:600,
+                      color:'rgba(255,255,255,0.50)', marginBottom:6 }}>Full Name</label>
+                    <GInput icon={User} value={editData.name} onChange={e=>setEditData({...editData,name:e.target.value})} placeholder="Your full name" required />
                   </div>
-
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Email Address
-                    </label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-                      <input
-                        type="email"
-                        value={editData.email}
-                        onChange={(e) => setEditData({...editData, email: e.target.value})}
-                        className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                        required
-                      />
-                    </div>
+                    <label style={{ display:'block', fontSize:'0.78rem', fontWeight:600,
+                      color:'rgba(255,255,255,0.50)', marginBottom:6 }}>Email Address</label>
+                    <GInput icon={Mail} type="email" value={editData.email} onChange={e=>setEditData({...editData,email:e.target.value})} placeholder="you@example.com" required />
                   </div>
-
-                  <div className="flex gap-3 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                    >
+                  <div style={{ display:'flex', gap:10, paddingTop:'0.5rem' }}>
+                    <button type="button" onClick={()=>setIsEditing(false)}
+                      style={{ flex:1, padding:'11px', borderRadius:'11px', cursor:'pointer',
+                        background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.16)',
+                        color:'rgba(255,255,255,0.75)', fontWeight:600, fontSize:'0.875rem' }}>
                       Cancel
                     </button>
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="flex-1 bg-gradient-to-r from-blue-500 to-purple-500 text-white px-4 py-2 rounded-lg hover:from-blue-600 hover:to-purple-600 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                      {loading ? (
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                      ) : (
-                        <>
-                          <Save className="h-4 w-4" />
-                          Save Changes
-                        </>
-                      )}
+                    <button type="submit" disabled={loading}
+                      style={{ flex:1, padding:'11px', borderRadius:'11px', cursor:'pointer', border:'none',
+                        background:'linear-gradient(135deg,#6366f1,#8b5cf6)', color:'#fff',
+                        fontWeight:700, fontSize:'0.875rem',
+                        boxShadow:'0 4px 16px rgba(99,102,241,0.35)', opacity:loading?0.6:1,
+                        display:'flex', alignItems:'center', justifyContent:'center', gap:6 }}>
+                      {loading?<><span style={{width:14,height:14,borderRadius:'50%',border:'2px solid rgba(255,255,255,0.30)',borderTopColor:'#fff',display:'inline-block',animation:'spin 0.8s linear infinite'}}/>Saving…</>:<><Save size={14}/>Save Changes</>}
                     </button>
                   </div>
                 </form>
               ) : (
-                /* Display Mode */
-                <div className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-2">
-                        Full Name
-                      </label>
-                      <div className="flex items-center p-3 bg-gray-50 rounded-lg">
-                        <User className="h-5 w-5 text-gray-400 mr-3" />
-                        <span className="text-gray-900">{user.name}</span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-2">
-                        Email Address
-                      </label>
-                      <div className="flex items-center p-3 bg-gray-50 rounded-lg">
-                        <Mail className="h-5 w-5 text-gray-400 mr-3" />
-                        <span className="text-gray-900">{user.email}</span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-2">
-                        Account Type
-                      </label>
-                      <div className="flex items-center p-3 bg-gray-50 rounded-lg">
-                        <Shield className="h-5 w-5 text-gray-400 mr-3" />
-                        <span className="text-gray-900 capitalize">{user.role}</span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-500 mb-2">
-                        Member Since
-                      </label>
-                      <div className="flex items-center p-3 bg-gray-50 rounded-lg">
-                        <Calendar className="h-5 w-5 text-gray-400 mr-3" />
-                        <span className="text-gray-900">{formatDate(user.createdAt)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* User ID for reference */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500 mb-2">
-                      User ID
-                    </label>
-                    <div className="p-3 bg-gray-50 rounded-lg">
-                      <span className="text-gray-900 font-mono text-sm">{user.id}</span>
+                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem', position:'relative' }}>
+                  <InfoBlock icon={User}     label="Full Name"     value={user.name}           color="#818cf8" />
+                  <InfoBlock icon={Mail}     label="Email Address" value={user.email}           color="#60a5fa" />
+                  <InfoBlock icon={Shield}   label="Account Type"  value={user.role==='admin'?'Administrator':'Member'} color="#c084fc" />
+                  <InfoBlock icon={Calendar} label="Member Since"  value={fmtDate(user.createdAt)} color="#34d399" />
+                  <div style={{ gridColumn:'1/-1' }}>
+                    <div style={{ fontSize:'0.75rem', fontWeight:600, color:'rgba(255,255,255,0.45)', letterSpacing:'0.05em', marginBottom:6 }}>User ID</div>
+                    <div style={{ padding:'11px 14px', borderRadius:'12px', background:'rgba(255,255,255,0.05)',
+                      border:'1px solid rgba(255,255,255,0.10)', fontFamily:'monospace',
+                      fontSize:'0.8rem', color:'rgba(255,255,255,0.55)', letterSpacing:'0.05em' }}>
+                      {user.id}
                     </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Activity Summary */}
-            <div className="bg-white rounded-2xl shadow-lg p-6 mt-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-6">Account Activity</h3>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-blue-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-blue-600 mb-1">0</div>
-                  <div className="text-sm text-gray-600">Events Booked</div>
-                </div>
-                
-                <div className="bg-green-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-green-600 mb-1">0</div>
-                  <div className="text-sm text-gray-600">Tickets Purchased</div>
-                </div>
-                
-                <div className="bg-purple-50 p-4 rounded-lg text-center">
-                  <div className="text-2xl font-bold text-purple-600 mb-1">
-                    {user.role === 'admin' ? 'Admin' : 'Member'}
+            {/* Activity stats */}
+            <div style={{ background:'rgba(255,255,255,0.06)', backdropFilter:'blur(24px)',
+              border:'1px solid rgba(255,255,255,0.14)', borderRadius:'20px', padding:'1.75rem', position:'relative', overflow:'hidden' }}>
+              <div style={{ position:'absolute', inset:0, background:'linear-gradient(135deg,rgba(255,255,255,0.06) 0%,transparent 60%)', pointerEvents:'none' }} />
+              <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.1rem',
+                color:'#fff', marginBottom:'1.5rem', position:'relative' }}>Activity Overview</h3>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'1rem', position:'relative' }}>
+                {[['0','Events Booked','rgba(99,102,241,0.22)','rgba(99,102,241,0.40)','#a5b4fc'],
+                  ['0','Tickets',       'rgba(16,185,129,0.18)','rgba(16,185,129,0.35)','#6ee7b7'],
+                  [user.role==='admin'?'Admin':'Member','Status','rgba(139,92,246,0.20)','rgba(139,92,246,0.38)','#c4b5fd']].map(([v,l,bg,bdr,col])=>(
+                  <div key={l} style={{ textAlign:'center', padding:'1.25rem 0.75rem',
+                    borderRadius:'14px', background:bg, border:`1px solid ${bdr}` }}>
+                    <div style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'1.5rem',
+                      fontWeight:800, color:col, marginBottom:4 }}>{v}</div>
+                    <div style={{ fontSize:'0.75rem', color:'rgba(255,255,255,0.50)' }}>{l}</div>
                   </div>
-                  <div className="text-sm text-gray-600">Account Status</div>
-                </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      <style>{`
+        @keyframes spin { to { transform:rotate(360deg); } }
+        @keyframes pulse-slow { 0%,100%{opacity:0.35;}50%{opacity:0.60;} }
+        @keyframes slide-up { from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);} }
+        @keyframes card-entrance { from{opacity:0;transform:translateY(24px) scale(0.97);}to{opacity:1;transform:translateY(0) scale(1);} }
+        @media(max-width:768px){ .profile-grid{ grid-template-columns:1fr!important; } }
+      `}</style>
     </div>
   );
 };

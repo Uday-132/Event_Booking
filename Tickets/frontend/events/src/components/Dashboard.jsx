@@ -1,875 +1,518 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import sampleEvents from '../data/sampleEvents';
 import axios from 'axios';
-import { Plus, Edit2, Trash2, X, Calendar, MapPin, Users, DollarSign } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Calendar, MapPin, Users, DollarSign, Search, Filter, RefreshCw, ChevronDown, Sparkles, Tag } from 'lucide-react';
 import Booking from './Booking';
 import Profile from './Profile';
 
+/* ── helpers ── */
+const getCookie = (n) => { const v=`; ${document.cookie}`; const p=v.split(`; ${n}=`); if(p.length===2) return p.pop().split(';').shift(); return null; };
+const useReducedMotion = () => {
+  const [p,setP] = React.useState(() => window.matchMedia('(prefers-reduced-motion:reduce)').matches);
+  React.useEffect(() => { const mq=window.matchMedia('(prefers-reduced-motion:reduce)'); const h=(e)=>setP(e.matches); mq.addEventListener('change',h); return ()=>mq.removeEventListener('change',h); },[]);
+  return p;
+};
+
+/* ── glass input ── */
+const GInput = ({ icon:Icon, value, onChange, placeholder, type='text', id, children, isSelect }) => (
+  <div style={{ position:'relative' }}>
+    {Icon && <Icon size={16} style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)',
+      color:'rgba(255,255,255,0.35)', pointerEvents:'none', zIndex:1 }} />}
+    {isSelect
+      ? <select id={id} value={value} onChange={onChange}
+          style={{ width:'100%', padding:'11px 12px 11px 38px', borderRadius:'10px',
+            background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+            color:'rgba(255,255,255,0.88)', fontSize:'0.875rem', outline:'none', cursor:'pointer', appearance:'none' }}>
+          {children}
+        </select>
+      : <input id={id} type={type} value={value} onChange={onChange} placeholder={placeholder}
+          style={{ width:'100%', padding:'11px 12px 11px 38px', borderRadius:'10px',
+            background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+            color:'rgba(255,255,255,0.88)', fontSize:'0.875rem', outline:'none' }}
+          onFocus={e=>{ e.target.style.borderColor='#6366f1'; e.target.style.boxShadow='0 0 0 3px rgba(99,102,241,0.18)'; e.target.style.background='rgba(99,102,241,0.08)'; }}
+          onBlur={e=>{ e.target.style.borderColor='rgba(255,255,255,0.14)'; e.target.style.boxShadow='none'; e.target.style.background='rgba(255,255,255,0.06)'; }} />}
+    {isSelect && <ChevronDown size={14} style={{ position:'absolute', right:12, top:'50%', transform:'translateY(-50%)', color:'rgba(255,255,255,0.40)', pointerEvents:'none' }} />}
+  </div>
+);
+
+/* ── modal form field ── */
+const MField = ({ label, children }) => (
+  <div>
+    <label style={{ display:'block', fontSize:'0.78rem', fontWeight:600, color:'rgba(255,255,255,0.60)',
+      marginBottom:5, letterSpacing:'0.04em' }}>{label}</label>
+    {children}
+  </div>
+);
+const MInput = ({ type='text', value, onChange, required, min, step, placeholder }) => (
+  <input type={type} value={value} onChange={onChange} required={required} min={min} step={step} placeholder={placeholder}
+    style={{ width:'100%', padding:'10px 12px', borderRadius:'10px',
+      background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+      color:'rgba(255,255,255,0.90)', fontSize:'0.875rem', outline:'none' }}
+    onFocus={e=>{ e.target.style.borderColor='#6366f1'; e.target.style.boxShadow='0 0 0 3px rgba(99,102,241,0.18)'; }}
+    onBlur={e=>{ e.target.style.borderColor='rgba(255,255,255,0.14)'; e.target.style.boxShadow='none'; }} />
+);
+const MTextarea = ({ value, onChange, rows=3 }) => (
+  <textarea value={value} onChange={onChange} rows={rows}
+    style={{ width:'100%', padding:'10px 12px', borderRadius:'10px',
+      background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+      color:'rgba(255,255,255,0.90)', fontSize:'0.875rem', outline:'none', resize:'vertical', fontFamily:'inherit' }}
+    onFocus={e=>{ e.target.style.borderColor='#6366f1'; e.target.style.boxShadow='0 0 0 3px rgba(99,102,241,0.18)'; }}
+    onBlur={e=>{ e.target.style.borderColor='rgba(255,255,255,0.14)'; e.target.style.boxShadow='none'; }} />
+);
+const MSelect = ({ value, onChange, required, children }) => (
+  <select value={value} onChange={onChange} required={required}
+    style={{ width:'100%', padding:'10px 12px', borderRadius:'10px',
+      background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.14)',
+      color:'rgba(255,255,255,0.90)', fontSize:'0.875rem', outline:'none', cursor:'pointer' }}>
+    {children}
+  </select>
+);
+
+const CATS = ['all','music','sports','arts','business','food'];
+const CAT_COLORS = {
+  music:'#ec4899', sports:'#f59e0b', arts:'#8b5cf6', business:'#06b6d4', food:'#10b981', default:'#6366f1'
+};
+
 const Dashboard = () => {
+  const prefersReduced = useReducedMotion();
   const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
-  const [filterCategory, setFilterCategory] = useState('all');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filterCat, setFilterCat] = useState('all');
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [allEvents, setAllEvents] = useState([]);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showUpdate, setShowUpdate] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [message, setMessage] = useState('');
-  const [messageType, setMessageType] = useState(''); // 'success' or 'error'
-  const [currentView, setCurrentView] = useState('dashboard'); // 'dashboard', 'booking', or 'profile'
+  const [messageType, setMessageType] = useState('');
+  const [currentView, setCurrentView] = useState('dashboard');
   const [selectedEventForBooking, setSelectedEventForBooking] = useState(null);
-  const [createEventData, setCreateEventData] = useState({
-    title: '',
-    description: '',
-    category: '',
-    date: '',
-    location: '',
-    seats: '',
-    price: ''
-  });
-  const [updateEventData, setUpdateEventData] = useState({
-    title: '',
-    description: '',
-    category: '',
-    date: '',
-    location: '',
-    price: ''
-  });
+  const [hoveredCard, setHoveredCard] = useState(null);
+  const emptyCreate = { title:'', description:'', category:'', date:'', location:'', seats:'', price:'' };
+  const [createData, setCreateData] = useState(emptyCreate);
+  const [updateData, setUpdateData] = useState({ title:'', description:'', category:'', date:'', location:'', price:'' });
 
-  // Get cookie function
-  const getCookie = (name) => {
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop().split(';').shift();
-    return null;
-  };
-
-  // Debounce search term for better performance
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchTerm(searchTerm);
-    }, 300);
-    
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 300);
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  // Fetch events from database
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       setEventsLoading(true);
-      const response = await axios.get('http://localhost:8060/api/events');
-      setAllEvents(response.data);
-    } catch (error) {
-      console.error('Error fetching events:', error);
-      showMessage('Failed to fetch events from database', 'error');
-      // Fallback to sample events if database is not available
+      const res = await axios.get('http://localhost:8060/api/events');
+      setAllEvents(res.data);
+    } catch {
       setAllEvents(sampleEvents);
-    } finally {
-      setEventsLoading(false);
-    }
-  };
+    } finally { setEventsLoading(false); }
+  }, []);
 
-  // Check authentication and admin status
   useEffect(() => {
     const userCookie = getCookie('user');
     const token = getCookie('token');
-    
     if (userCookie && token) {
-      try {
-        const userData = JSON.parse(userCookie);
-        setUser(userData);
-        setIsAdmin(userData.role === 'admin');
-      } catch (error) {
-        console.error('Error parsing user data:', error);
-      }
+      try { const u = JSON.parse(userCookie); setUser(u); setIsAdmin(u.role === 'admin'); } catch {}
     }
-    
-    // Fetch events on component mount
     fetchEvents();
-  }, []);
+  }, [fetchEvents]);
 
-  // Handle booking navigation
-  const handleBook = (eventId) => {
-    const event = allEvents.find(e => e.id === eventId);
-    if (event) {
-      setSelectedEventForBooking(event);
-      setCurrentView('booking');
-    } else {
-      showMessage('Event not found', 'error');
-    }
-  };
+  const showMsg = (msg, type) => { setMessage(msg); setMessageType(type); setTimeout(() => { setMessage(''); setMessageType(''); }, 3000); };
 
-  // Handle back to dashboard
-  const handleBackToDashboard = () => {
-    setCurrentView('dashboard');
-    setSelectedEventForBooking(null);
-  };
-
-  // Handle profile navigation
-  const handleProfileClick = () => {
-    setCurrentView('profile');
-  };
-
-  // Show message function
-  const showMessage = (msg, type) => {
-    setMessage(msg);
-    setMessageType(type);
-    setTimeout(() => {
-      setMessage('');
-      setMessageType('');
-    }, 3000);
-  };
-
-  // Handle create event
   const handleCreateEvent = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    
+    e.preventDefault(); setLoading(true);
     try {
       const token = getCookie('token');
-      const response = await axios.post(
-        'http://localhost:8060/api/events',
-        {
-          title: createEventData.title,
-          description: createEventData.description,
-          category: createEventData.category,
-          date: new Date(createEventData.date).toISOString(),
-          location: createEventData.location,
-          seats: parseInt(createEventData.seats),
-          price: parseFloat(createEventData.price) || 0
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-      
-      showMessage('Event created successfully!', 'success');
-      setShowCreateModal(false);
-      setCreateEventData({
-        title: '',
-        description: '',
-        category: '',
-        date: '',
-        location: '',
-        seats: '',
-        price: ''
-      });
-      
-      // Refresh events list from database
-      await fetchEvents();
-    } catch (error) {
-      console.error('Error creating event:', error);
-      showMessage(error.response?.data?.message || 'Failed to create event', 'error');
-    } finally {
-      setLoading(false);
-    }
+      await axios.post('http://localhost:8060/api/events',
+        { ...createData, date: new Date(createData.date).toISOString(), seats: parseInt(createData.seats), price: parseFloat(createData.price)||0 },
+        { headers: { Authorization:`Bearer ${token}` } });
+      showMsg('Event created!','success'); setShowCreate(false); setCreateData(emptyCreate); await fetchEvents();
+    } catch(err) { showMsg(err.response?.data?.message||'Failed to create event','error'); }
+    finally { setLoading(false); }
   };
 
-  // Handle update event
   const handleUpdateEvent = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    
+    e.preventDefault(); setLoading(true);
     try {
       const token = getCookie('token');
-      
-      const updateData = {
-        ...updateEventData,
-        date: updateEventData.date ? new Date(updateEventData.date).toISOString() : undefined,
-        price: updateEventData.price ? parseFloat(updateEventData.price) : undefined
-      };
-      
-      console.log('Updating event with data:', updateData);
-      console.log('Price value being sent:', updateEventData.price, 'Parsed:', parseFloat(updateEventData.price));
-      
-      const response = await axios.put(
-        `http://localhost:8060/api/events/${selectedEvent.id}`,
-        updateData,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-      
-      console.log('Event updated successfully:', response.data);
-      showMessage('Event updated successfully!', 'success');
-      setShowUpdateModal(false);
-      setSelectedEvent(null);
-      
-      // Refresh events list from database
-      await fetchEvents();
-    } catch (error) {
-      console.error('Error updating event:', error);
-      showMessage(error.response?.data?.message || 'Failed to update event', 'error');
-    } finally {
-      setLoading(false);
-    }
+      await axios.put(`http://localhost:8060/api/events/${selectedEvent.id}`,
+        { ...updateData, date: updateData.date ? new Date(updateData.date).toISOString() : undefined, price: updateData.price ? parseFloat(updateData.price) : undefined },
+        { headers: { Authorization:`Bearer ${token}` } });
+      showMsg('Event updated!','success'); setShowUpdate(false); setSelectedEvent(null); await fetchEvents();
+    } catch(err) { showMsg(err.response?.data?.message||'Failed to update event','error'); }
+    finally { setLoading(false); }
   };
 
-  // Handle delete event
-  const handleDeleteEvent = async (eventId) => {
-    if (!window.confirm('Are you sure you want to delete this event?')) {
-      return;
-    }
-    
+  const handleDeleteEvent = async (id) => {
+    if (!window.confirm('Delete this event?')) return;
     setLoading(true);
-    
     try {
       const token = getCookie('token');
-      await axios.delete(
-        `http://localhost:8060/api/events/${eventId}`,
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        }
-      );
-      
-      showMessage('Event deleted successfully!', 'success');
-      
-      // Refresh events list from database
-      await fetchEvents();
-    } catch (error) {
-      console.error('Error deleting event:', error);
-      showMessage(error.response?.data?.message || 'Failed to delete event', 'error');
-    } finally {
-      setLoading(false);
-    }
+      await axios.delete(`http://localhost:8060/api/events/${id}`, { headers:{ Authorization:`Bearer ${token}` }});
+      showMsg('Event deleted','success'); await fetchEvents();
+    } catch(err) { showMsg(err.response?.data?.message||'Failed to delete event','error'); }
+    finally { setLoading(false); }
   };
 
-  // Open update modal
-  const openUpdateModal = (event) => {
-    setSelectedEvent(event);
-    setUpdateEventData({
-      title: event.title,
-      description: event.description || '',
-      category: event.category,
-      date: event.date ? new Date(event.date).toISOString().split('T')[0] : '',
-      location: event.location,
-      price: event.price ? event.price.toString() : ''
-    });
-    setShowUpdateModal(true);
+  const openUpdate = (ev) => {
+    setSelectedEvent(ev);
+    setUpdateData({ title:ev.title, description:ev.description||'', category:ev.category, date:ev.date?new Date(ev.date).toISOString().split('T')[0]:'', location:ev.location, price:ev.price?.toString()||'' });
+    setShowUpdate(true);
   };
 
-  // Filter events based on search and category
-  const filteredEvents = allEvents.filter(event => {
-    // Ensure event has required properties
-    if (!event || !event.title) return false;
-    
-    // Search logic - check title, location, description, and category
-    const searchLower = debouncedSearchTerm.toLowerCase().trim();
-    const matchesSearch = debouncedSearchTerm === '' || (
-      (event.title && event.title.toLowerCase().includes(searchLower)) ||
-      (event.location && event.location.toLowerCase().includes(searchLower)) ||
-      (event.description && event.description.toLowerCase().includes(searchLower)) ||
-      (event.category && event.category.toLowerCase().includes(searchLower))
-    );
-    
-    // Category logic - case insensitive comparison
-    const eventCategory = event.category ? event.category.toLowerCase().trim() : '';
-    const selectedCategory = filterCategory.toLowerCase().trim();
-    const matchesCategory = filterCategory === 'all' || eventCategory === selectedCategory;
-    
-    return matchesSearch && matchesCategory;
-  });
+  const filteredEvents = allEvents.filter(ev => {
+    if (!ev?.title) return false;
+    const s = debouncedSearch.toLowerCase();
+    const matchSearch = !s || [ev.title,ev.location,ev.description,ev.category].some(f=>f?.toLowerCase().includes(s));
+    const matchCat = filterCat==='all' || ev.category?.toLowerCase()===filterCat;
+    return matchSearch && matchCat;
+  }).sort((a,b) => new Date(a.date)-new Date(b.date));
 
-  // Sort filtered events by date (upcoming first)
-  const sortedAndFilteredEvents = filteredEvents.sort((a, b) => {
-    const dateA = new Date(a.date);
-    const dateB = new Date(b.date);
-    return dateA - dateB;
-  });
+  const formatDate = (d) => new Date(d).toLocaleDateString('en-US',{ weekday:'short',year:'numeric',month:'short',day:'numeric' });
+  const formatPrice = (p) => (!p||p===0||p==='0') ? 'Free' : `$${parseFloat(p).toFixed(2)}`;
+  const catColor = (c) => CAT_COLORS[c?.toLowerCase()] || CAT_COLORS.default;
 
-  // Format date for display
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      weekday: 'short',
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  // Format price for display
-  const formatPrice = (price) => {
-    if (price === 0 || price === '0') return 'Free';
-    return `$${parseFloat(price).toFixed(2)}`;
-  };
-
-  // If viewing profile page, render Profile component
-  if (currentView === 'profile') {
-    return (
-      <Profile 
-        onBack={handleBackToDashboard}
-      />
-    );
-  }
-
-  // If viewing booking page, render Booking component
-  if (currentView === 'booking' && selectedEventForBooking) {
-    // Calculate booked seats from the event's seats data
-    const bookedSeatNumbers = selectedEventForBooking.seats 
-      ? selectedEventForBooking.seats
-          .filter(seat => seat.isBooked)
-          .map(seat => {
-            // Extract number from seat.number (e.g., "S1" -> 1)
-            const seatNum = seat.number.replace('S', '');
-            return parseInt(seatNum);
-          })
-      : [];
-    
-    // Ensure minimum 50 seats, but use more if event has more
-    const eventSeatCount = selectedEventForBooking.seats ? selectedEventForBooking.seats.length : 0;
-    const totalSeats = Math.max(eventSeatCount, 50);
-    
-    return (
-      <Booking 
-        event={selectedEventForBooking}
-        onBack={handleBackToDashboard}
-        bookedSeats={bookedSeatNumbers}
-        totalSeats={totalSeats}
-        onBookingUpdate={fetchEvents} // Refresh events after booking
-      />
-    );
+  if (currentView==='profile') return <Profile onBack={() => setCurrentView('dashboard')} />;
+  if (currentView==='booking' && selectedEventForBooking) {
+    const bookedSeats = selectedEventForBooking.seats?.filter(s=>s.isBooked).map(s=>parseInt(s.number.replace('S',''))) || [];
+    const total = Math.max(selectedEventForBooking.seats?.length||0, 50);
+    return <Booking event={selectedEventForBooking} onBack={() => { setCurrentView('dashboard'); setSelectedEventForBooking(null); }} bookedSeats={bookedSeats} totalSeats={total} onBookingUpdate={fetchEvents} />;
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6 lg:p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header Section */}
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between">
+    <div style={{ minHeight:'100vh', padding:'1.5rem', fontFamily:"'Inter',sans-serif",
+      background:'linear-gradient(145deg,#050816 0%,#0d0b2e 50%,#0a1628 100%)', position:'relative' }}>
+
+      {/* Orbs */}
+      <div style={{ position:'fixed', inset:0, pointerEvents:'none', overflow:'hidden', zIndex:0 }}>
+        <div style={{ position:'absolute', top:'-12%', right:'-10%', width:'480px', height:'480px',
+          borderRadius:'50%', background:'radial-gradient(circle,rgba(99,102,241,0.22) 0%,transparent 70%)',
+          filter:'blur(90px)', animation:'pulse-slow 10s ease-in-out infinite' }} />
+        <div style={{ position:'absolute', bottom:'-12%', left:'-10%', width:'440px', height:'440px',
+          borderRadius:'50%', background:'radial-gradient(circle,rgba(139,92,246,0.18) 0%,transparent 70%)',
+          filter:'blur(90px)', animation:'pulse-slow 12s ease-in-out infinite 3s' }} />
+      </div>
+
+      <div style={{ maxWidth:'1400px', margin:'0 auto', position:'relative', zIndex:1 }}>
+        {/* ── Header ── */}
+        <div style={{ marginBottom:'2rem', animation:'slide-up 0.6s ease both' }}>
+          <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', justifyContent:'space-between', gap:'1rem' }}>
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-gray-800 mb-2">
-                Upcoming Events
+              <div style={{ display:'inline-flex', alignItems:'center', gap:6, marginBottom:'0.5rem',
+                padding:'4px 14px', borderRadius:'9999px',
+                background:'rgba(99,102,241,0.15)', border:'1px solid rgba(99,102,241,0.30)',
+                color:'#a5b4fc', fontSize:'0.75rem', fontWeight:600 }}>
+                <Sparkles size={12} /> Live Events
+              </div>
+              <h1 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'clamp(1.8rem,4vw,2.6rem)',
+                fontWeight:800, color:'#fff', marginBottom:'0.3rem' }}>
+                Upcoming{' '}
+                <span style={{ background:'linear-gradient(135deg,#818cf8,#c084fc,#f472b6)',
+                  WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+                  Events
+                </span>
               </h1>
-              <p className="text-gray-600 text-lg">
-                Discover and book amazing events happening near you
+              <p style={{ color:'rgba(255,255,255,0.55)', fontSize:'0.95rem' }}>
+                Discover and book amazing experiences happening near you
               </p>
             </div>
-            
-            {/* Admin Controls */}
-            {isAdmin && (
-              <div className="mt-4 md:mt-0">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => setShowCreateModal(true)}
-                    className="bg-gradient-to-r from-green-500 to-green-600 text-white px-4 py-2 rounded-xl hover:from-green-600 hover:to-green-700 transform transition-all duration-200 hover:scale-105 shadow-lg hover:shadow-xl flex items-center gap-2"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Create Event
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          
-          {/* User Info */}
-          {user && (
-            <div className="mt-4 p-4 bg-white rounded-xl shadow-lg">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">
-                    Welcome back, <span className="font-semibold text-gray-800">{user.name}</span>
-                    {isAdmin && <span className="ml-2 px-2 py-1 bg-purple-100 text-purple-800 text-xs rounded-full">Admin</span>}
-                  </p>
-                </div>
-                
-                {/* Profile Icon Button */}
-                <button
-                  onClick={handleProfileClick}
-                  className="flex items-center space-x-2 text-gray-600 hover:text-blue-600 transition-colors group"
-                  title="View Profile"
-                >
-                  <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-semibold text-sm group-hover:scale-110 transition-transform">
+
+            <div style={{ display:'flex', alignItems:'center', gap:12 }}>
+              {isAdmin && (
+                <button onClick={() => setShowCreate(true)}
+                  style={{ display:'flex', alignItems:'center', gap:7, padding:'10px 20px',
+                    borderRadius:'12px', background:'linear-gradient(135deg,#10b981,#059669)',
+                    color:'#fff', fontWeight:600, fontSize:'0.875rem', cursor:'pointer', border:'none',
+                    boxShadow:'0 4px 16px rgba(16,185,129,0.40)', transition:'all 240ms ease' }}
+                  onMouseEnter={e=>{ e.currentTarget.style.transform='translateY(-2px)'; e.currentTarget.style.boxShadow='0 8px 24px rgba(16,185,129,0.55)'; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 16px rgba(16,185,129,0.40)'; }}>
+                  <Plus size={16}/> Create Event
+                </button>
+              )}
+              {user && (
+                <button onClick={() => setCurrentView('profile')}
+                  style={{ display:'flex', alignItems:'center', gap:8, padding:'8px 16px',
+                    borderRadius:'12px', background:'rgba(255,255,255,0.07)',
+                    border:'1px solid rgba(255,255,255,0.16)', cursor:'pointer', transition:'all 220ms ease' }}
+                  onMouseEnter={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.13)'; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.07)'; }}>
+                  <div style={{ width:28, height:28, borderRadius:'50%',
+                    background:'linear-gradient(135deg,#6366f1,#8b5cf6)',
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    color:'#fff', fontWeight:700, fontSize:'0.8rem',
+                    boxShadow:'0 0 12px rgba(99,102,241,0.45)' }}>
                     {user.name?.charAt(0).toUpperCase()}
                   </div>
-                  <span className="text-sm font-medium">Profile</span>
+                  <div>
+                    <div style={{ fontSize:'0.8rem', fontWeight:600, color:'#fff', lineHeight:1 }}>{user.name}</div>
+                    {isAdmin && <div style={{ fontSize:'0.68rem', color:'#c4b5fd', marginTop:2 }}>Admin</div>}
+                  </div>
                 </button>
-              </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
-        
-        {/* Message Display */}
+
+        {/* ── Message ── */}
         {message && (
-          <div className={`mb-6 p-4 rounded-xl text-center ${
-            messageType === 'success' 
-              ? 'bg-green-100 text-green-700 border border-green-200' 
-              : 'bg-red-100 text-red-700 border border-red-200'
-          }`}>
-            {message}
+          <div style={{ marginBottom:'1.5rem', padding:'13px 18px', borderRadius:'14px', textAlign:'center',
+            fontSize:'0.875rem', fontWeight:500, animation:'slide-up 0.3s ease both',
+            background: messageType==='success' ? 'rgba(16,185,129,0.18)' : 'rgba(239,68,68,0.18)',
+            border: `1px solid ${messageType==='success' ? 'rgba(16,185,129,0.40)' : 'rgba(239,68,68,0.40)'}`,
+            color: messageType==='success' ? '#6ee7b7' : '#fca5a5' }}>
+            {messageType==='success' ? '✓ ' : '✗ '}{message}
           </div>
         )}
 
-        {/* Search and Filter Section */}
-        <div className="mb-8 bg-white rounded-2xl shadow-lg p-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            {/* Search Bar */}
-            <div className="flex-1">
-              <label htmlFor="search" className="sr-only">
-                Search events
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <svg
-                    className="h-5 w-5 text-gray-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                    />
-                  </svg>
-                </div>
-                <input
-                  id="search"
-                  type="text"
-                  placeholder="Search by title, location, description, or category..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl leading-5 bg-gray-50 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-                />
-              </div>
+        {/* ── Search & Filter Bar ── */}
+        <div style={{ marginBottom:'2rem', padding:'1.25rem 1.5rem', borderRadius:'18px',
+          background:'rgba(255,255,255,0.05)', backdropFilter:'blur(24px)',
+          border:'1px solid rgba(255,255,255,0.12)',
+          boxShadow:'0 4px 24px rgba(0,0,0,0.30)', animation:'slide-up 0.6s ease both 0.1s' }}>
+          <div style={{ display:'flex', flexWrap:'wrap', gap:'0.75rem', alignItems:'center' }}>
+            <div style={{ flex:'1', minWidth:'200px' }}>
+              <GInput icon={Search} value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}
+                placeholder="Search events, locations, categories…" />
             </div>
-
-            {/* Filter Dropdown */}
-            <div className="md:w-48">
-              <label htmlFor="filter" className="sr-only">
-                Filter events
-              </label>
-              <select
-                id="filter"
-                value={filterCategory}
-                onChange={(e) => setFilterCategory(e.target.value)}
-                className="block w-full px-3 py-3 border border-gray-300 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-              >
-                <option value="all">All Categories</option>
-                <option value="music">Music</option>
-                <option value="sports">Sports</option>
-                <option value="arts">Arts & Culture</option>
-                <option value="business">Business</option>
-                <option value="food">Food & Drink</option>
-              </select>
+            <div style={{ width:'180px' }}>
+              <GInput icon={Filter} value={filterCat} onChange={e=>setFilterCat(e.target.value)} isSelect>
+                {CATS.map(c => <option key={c} value={c} style={{background:'#1e1b4b'}}>{c==='all'?'All Categories':c.charAt(0).toUpperCase()+c.slice(1)}</option>)}
+              </GInput>
             </div>
-            
-            {/* Refresh Button */}
-            <div>
-              <button
-                onClick={fetchEvents}
-                disabled={eventsLoading}
-                className="px-4 py-3 bg-gray-100 text-gray-700 rounded-xl hover:bg-gray-200 transition-colors disabled:opacity-50 flex items-center gap-2"
-              >
-                <svg
-                  className={`h-4 w-4 ${eventsLoading ? 'animate-spin' : ''}`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-                Refresh
-              </button>
-            </div>
+            <button onClick={fetchEvents} disabled={eventsLoading}
+              style={{ display:'flex', alignItems:'center', gap:6, padding:'10px 16px', borderRadius:'10px',
+                background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.14)',
+                color:'rgba(255,255,255,0.75)', cursor:'pointer', fontSize:'0.875rem',
+                transition:'all 200ms ease' }}
+              onMouseEnter={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.13)'; }}
+              onMouseLeave={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.07)'; }}>
+              <RefreshCw size={14} style={{ animation: eventsLoading ? 'spin 1s linear infinite' : 'none' }} /> Refresh
+            </button>
           </div>
-          
-          {/* Results Count and Clear Filters */}
-          <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="text-sm text-gray-600">
-              Showing {sortedAndFilteredEvents.length} of {allEvents.length} events
-              {searchTerm && ` matching "${searchTerm}"`}
-              {filterCategory !== 'all' && ` in ${filterCategory.charAt(0).toUpperCase() + filterCategory.slice(1)}`}
-            </div>
-            
-            {/* Clear Filters Button */}
-            {(searchTerm || filterCategory !== 'all') && (
-              <button
-                onClick={() => {
-                  setSearchTerm('');
-                  setFilterCategory('all');
-                }}
-                className="text-sm text-blue-600 hover:text-blue-800 font-medium transition-colors"
-              >
-                Clear Filters
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:'0.75rem', flexWrap:'wrap', gap:8 }}>
+            <span style={{ fontSize:'0.8rem', color:'rgba(255,255,255,0.45)' }}>
+              Showing <b style={{color:'rgba(255,255,255,0.80)'}}>{filteredEvents.length}</b> of {allEvents.length} events
+              {searchTerm && ` · "${searchTerm}"`}
+              {filterCat !== 'all' && ` · ${filterCat}`}
+            </span>
+            {(searchTerm || filterCat !== 'all') && (
+              <button onClick={()=>{ setSearchTerm(''); setFilterCat('all'); }}
+                style={{ background:'none', border:'none', cursor:'pointer', fontSize:'0.8rem',
+                  color:'#818cf8', fontWeight:600 }}
+                onMouseEnter={e=>e.target.style.color='#c084fc'}
+                onMouseLeave={e=>e.target.style.color='#818cf8'}>
+                Clear filters ×
               </button>
             )}
           </div>
         </div>
 
-        {/* Events Grid */}
+        {/* ── Events Grid ── */}
         {eventsLoading ? (
-          <div className="text-center py-12">
-            <div className="mx-auto h-24 w-24 text-gray-400 mb-4">
-              <svg
-                className="animate-spin w-full h-full"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                />
-              </svg>
-            </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">
-              Loading Events...
-            </h3>
-            <p className="text-gray-500">
-              Fetching events from database
-            </p>
+          <div style={{ padding:'5rem', textAlign:'center' }}>
+            <div style={{ width:56, height:56, borderRadius:'50%', margin:'0 auto 1rem',
+              border:'3px solid rgba(99,102,241,0.25)', borderTopColor:'#6366f1',
+              animation:'spin 0.8s linear infinite' }} />
+            <p style={{ color:'rgba(255,255,255,0.55)', fontSize:'1rem' }}>Loading events…</p>
           </div>
-        ) : sortedAndFilteredEvents.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="mx-auto h-24 w-24 text-gray-400 mb-4">
-              <svg
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                className="w-full h-full"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1}
-                  d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
-            </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">
-              {(searchTerm || filterCategory !== 'all') ? 'No matching events found' : 'No events found'}
+        ) : filteredEvents.length === 0 ? (
+          <div style={{ padding:'5rem 1rem', textAlign:'center',
+            background:'rgba(255,255,255,0.04)', backdropFilter:'blur(16px)',
+            border:'1px solid rgba(255,255,255,0.10)', borderRadius:'20px' }}>
+            <div style={{ fontSize:'3rem', marginBottom:'1rem' }}>🎫</div>
+            <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'1.3rem', fontWeight:700,
+              color:'#fff', marginBottom:'0.5rem' }}>
+              {(searchTerm||filterCat!=='all') ? 'No matching events' : 'No events yet'}
             </h3>
-            <p className="text-gray-500">
-              {(searchTerm || filterCategory !== 'all') 
-                ? 'Try adjusting your search criteria or filters' 
-                : 'Check back soon for exciting upcoming events!'}
+            <p style={{ color:'rgba(255,255,255,0.45)', marginBottom:'1.5rem' }}>
+              {(searchTerm||filterCat!=='all') ? 'Try different search or filters' : 'Check back soon!'}
             </p>
-            {(searchTerm || filterCategory !== 'all') && (
-              <button
-                onClick={() => {
-                  setSearchTerm('');
-                  setFilterCategory('all');
-                }}
-                className="mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-              >
+            {(searchTerm||filterCat!=='all') && (
+              <button onClick={()=>{ setSearchTerm(''); setFilterCat('all'); }}
+                style={{ padding:'10px 24px', borderRadius:'12px', cursor:'pointer', border:'none',
+                  background:'linear-gradient(135deg,#6366f1,#8b5cf6)', color:'#fff', fontWeight:600 }}>
                 Clear Filters
               </button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {sortedAndFilteredEvents.map((event) => (
-              <div
-                key={event.id}
-                className="bg-white rounded-2xl shadow-lg overflow-hidden transform transition-all duration-300 hover:scale-105 hover:shadow-xl"
-              >
-                {/* Event Image */}
-                <div className="relative h-48 bg-gray-200 overflow-hidden">
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))', gap:'1.5rem' }}>
+            {filteredEvents.map((event, idx) => (
+              <div key={event.id}
+                className={prefersReduced ? 'glass-card' : 'glass-card card-3d'}
+                style={{ borderRadius:'20px', overflow:'hidden', cursor:'default',
+                  animationDelay:`${idx*0.06}s`,
+                  boxShadow: hoveredCard===event.id
+                    ? `0 24px 64px rgba(0,0,0,0.55), 0 0 40px ${catColor(event.category)}30`
+                    : '0 8px 32px rgba(0,0,0,0.40)' }}
+                onMouseEnter={() => setHoveredCard(event.id)}
+                onMouseLeave={() => setHoveredCard(null)}>
+
+                {/* Image */}
+                <div style={{ position:'relative', height:'180px', overflow:'hidden' }}>
                   {event.image ? (
-                    <img
-                      src={event.image}
-                      alt={event.title}
-                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-110"
-                    />
+                    <img src={event.image} alt={event.title}
+                      style={{ width:'100%', height:'100%', objectFit:'cover',
+                        transition:'transform 500ms ease',
+                        transform: hoveredCard===event.id ? 'scale(1.10)' : 'scale(1)' }} />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600">
-                      <svg
-                        className="w-16 h-16 text-white opacity-50"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={1}
-                          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                        />
-                      </svg>
+                    <div style={{ width:'100%', height:'100%', display:'flex', alignItems:'center', justifyContent:'center',
+                      background:`linear-gradient(135deg,${catColor(event.category)}66,${catColor(event.category)}33)` }}>
+                      <Calendar size={40} style={{ color:`${catColor(event.category)}`, opacity:0.7 }} />
                     </div>
                   )}
-                  
-                  {/* Price Badge */}
-                  <div className="absolute top-3 right-3">
-                    <span className="bg-white bg-opacity-90 backdrop-blur-sm text-gray-800 px-3 py-1 rounded-full text-sm font-semibold shadow-md">
-                      {formatPrice(event.price || 0)}
-                    </span>
+                  {/* Dark overlay */}
+                  <div style={{ position:'absolute', inset:0,
+                    background:'linear-gradient(to top, rgba(0,0,0,0.60) 0%, transparent 55%)' }} />
+                  {/* Price badge */}
+                  <div style={{ position:'absolute', top:12, right:12, padding:'4px 12px',
+                    borderRadius:'9999px', backdropFilter:'blur(10px)',
+                    background:'rgba(0,0,0,0.45)', border:'1px solid rgba(255,255,255,0.22)',
+                    color:'#fff', fontSize:'0.8rem', fontWeight:700 }}>
+                    {formatPrice(event.price||0)}
                   </div>
-                  
-                  {/* Event ID Badge for debugging */}
+                  {/* Category dot */}
+                  {event.category && (
+                    <div style={{ position:'absolute', bottom:12, left:12, display:'flex', alignItems:'center', gap:6,
+                      padding:'3px 10px', borderRadius:'9999px', backdropFilter:'blur(8px)',
+                      background:'rgba(0,0,0,0.40)', border:`1px solid ${catColor(event.category)}55`,
+                      color: catColor(event.category), fontSize:'0.72rem', fontWeight:700 }}>
+                      <div style={{ width:6, height:6, borderRadius:'50%', background:catColor(event.category) }} />
+                      {event.category.charAt(0).toUpperCase()+event.category.slice(1)}
+                    </div>
+                  )}
                   {isAdmin && (
-                    <div className="absolute top-3 left-3">
-                      <span className="bg-blue-500 bg-opacity-90 backdrop-blur-sm text-white px-2 py-1 rounded-full text-xs font-semibold shadow-md">
-                        ID: {event.id}
-                      </span>
+                    <div style={{ position:'absolute', top:12, left:12, padding:'3px 8px',
+                      borderRadius:'6px', background:'rgba(99,102,241,0.80)',
+                      color:'#fff', fontSize:'0.65rem', fontWeight:700 }}>
+                      ID:{event.id}
                     </div>
                   )}
                 </div>
 
-                {/* Event Details */}
-                <div className="p-6">
-                  <h3 className="text-xl font-bold text-gray-900 mb-3 line-clamp-2">
+                {/* Content */}
+                <div style={{ padding:'1.25rem' }}>
+                  <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1rem',
+                    color:'#fff', marginBottom:'0.75rem', lineHeight:1.3,
+                    display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden' }}>
                     {event.title}
                   </h3>
-                  
-                  <div className="space-y-2 mb-4">
-                    {/* Category */}
-                    {event.category && (
-                      <div className="flex items-center text-gray-600">
-                        <svg
-                          className="w-4 h-4 mr-2 flex-shrink-0"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"
-                          />
-                        </svg>
-                        <span className="text-sm capitalize font-medium text-blue-600">
-                          {event.category}
-                        </span>
-                      </div>
-                    )}
-                    
-                    {/* Date */}
-                    <div className="flex items-center text-gray-600">
-                      <svg
-                        className="w-4 h-4 mr-2 flex-shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                        />
-                      </svg>
-                      <span className="text-sm">{formatDate(event.date)}</span>
+                  <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:'1rem' }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:7,
+                      color:'rgba(255,255,255,0.55)', fontSize:'0.8rem' }}>
+                      <Calendar size={13} style={{ flexShrink:0 }} /> {formatDate(event.date)}
                     </div>
-
-                    {/* Location */}
-                    <div className="flex items-center text-gray-600">
-                      <svg
-                        className="w-4 h-4 mr-2 flex-shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                        />
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                        />
-                      </svg>
-                      <span className="text-sm line-clamp-1">{event.location}</span>
+                    <div style={{ display:'flex', alignItems:'center', gap:7,
+                      color:'rgba(255,255,255,0.55)', fontSize:'0.8rem' }}>
+                      <MapPin size={13} style={{ flexShrink:0 }} />
+                      <span style={{ overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{event.location}</span>
                     </div>
-                    
-                    {/* Description Preview */}
-                    {event.description && (
-                      <div className="text-sm text-gray-500 line-clamp-2 mt-2">
-                        {event.description}
-                      </div>
-                    )}
                   </div>
+                  {event.description && (
+                    <p style={{ fontSize:'0.78rem', color:'rgba(255,255,255,0.38)', marginBottom:'1rem',
+                      display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical', overflow:'hidden' }}>
+                      {event.description}
+                    </p>
+                  )}
 
-                  {/* Action Buttons */}
-                  <div className="space-y-2">
-                    {/* Book Button */}
-                    <button
-                      onClick={() => handleBook(event.id)}
-                      className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold py-3 px-4 rounded-xl hover:from-blue-700 hover:to-purple-700 transform transition-all duration-200 hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 shadow-lg hover:shadow-xl"
-                    >
-                      Book Now
-                    </button>
-                    
-                    {/* Admin Action Buttons */}
-                    {isAdmin && (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => openUpdateModal(event)}
-                          className="flex-1 bg-gradient-to-r from-yellow-500 to-orange-500 text-white font-semibold py-2 px-3 rounded-lg hover:from-yellow-600 hover:to-orange-600 transform transition-all duration-200 hover:scale-[1.02] flex items-center justify-center gap-1"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteEvent(event.id)}
-                          className="flex-1 bg-gradient-to-r from-red-500 to-red-600 text-white font-semibold py-2 px-3 rounded-lg hover:from-red-600 hover:to-red-700 transform transition-all duration-200 hover:scale-[1.02] flex items-center justify-center gap-1"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  {/* Actions */}
+                  <button onClick={() => { const ev=allEvents.find(e=>e.id===event.id); if(ev){setSelectedEventForBooking(ev);setCurrentView('booking');} }}
+                    style={{ width:'100%', padding:'11px', borderRadius:'12px', border:'none', cursor:'pointer',
+                      background:'linear-gradient(135deg,#6366f1,#8b5cf6)',
+                      color:'#fff', fontWeight:700, fontSize:'0.875rem', marginBottom: isAdmin?'8px':'0',
+                      boxShadow:'0 4px 16px rgba(99,102,241,0.35)', transition:'all 240ms ease' }}
+                    onMouseEnter={e=>{ e.currentTarget.style.transform='translateY(-2px)'; e.currentTarget.style.boxShadow='0 8px 28px rgba(99,102,241,0.55)'; }}
+                    onMouseLeave={e=>{ e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 16px rgba(99,102,241,0.35)'; }}>
+                    Book Now
+                  </button>
+
+                  {isAdmin && (
+                    <div style={{ display:'flex', gap:8 }}>
+                      <button onClick={() => openUpdate(event)}
+                        style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:5,
+                          padding:'8px', borderRadius:'10px', border:'none', cursor:'pointer',
+                          background:'linear-gradient(135deg,#f59e0b,#d97706)', color:'#fff',
+                          fontWeight:600, fontSize:'0.8rem', transition:'all 200ms ease' }}
+                        onMouseEnter={e=>e.currentTarget.style.transform='translateY(-1px)'}
+                        onMouseLeave={e=>e.currentTarget.style.transform=''}>
+                        <Edit2 size={13}/> Edit
+                      </button>
+                      <button onClick={() => handleDeleteEvent(event.id)}
+                        style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:5,
+                          padding:'8px', borderRadius:'10px', border:'none', cursor:'pointer',
+                          background:'linear-gradient(135deg,#ef4444,#dc2626)', color:'#fff',
+                          fontWeight:600, fontSize:'0.8rem', transition:'all 200ms ease' }}
+                        onMouseEnter={e=>e.currentTarget.style.transform='translateY(-1px)'}
+                        onMouseLeave={e=>e.currentTarget.style.transform=''}>
+                        <Trash2 size={13}/> Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
-      
-      {/* Create Event Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-2xl font-bold text-gray-800">Create New Event</h2>
-                <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-gray-500 hover:text-gray-700 transition-colors"
-                >
-                  <X className="h-6 w-6" />
+
+      {/* ── Modals ── */}
+      {(showCreate || showUpdate) && (
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.72)', backdropFilter:'blur(8px)',
+          display:'flex', alignItems:'center', justifyContent:'center', padding:'1rem', zIndex:50,
+          animation:'slide-up 0.3s ease both' }}>
+          <div style={{ width:'100%', maxWidth:'480px', maxHeight:'90vh', overflowY:'auto',
+            background:'rgba(13,11,46,0.95)', backdropFilter:'blur(32px)',
+            border:'1px solid rgba(255,255,255,0.16)', borderRadius:'22px',
+            boxShadow:'0 32px 80px rgba(0,0,0,0.70)', animation:'card-entrance 0.4s ease both' }}>
+            {/* Shimmer top bar */}
+            <div style={{ height:4, background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+              borderRadius:'22px 22px 0 0' }} />
+            <div style={{ padding:'1.5rem 1.75rem' }}>
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:'1.5rem' }}>
+                <h2 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:800, fontSize:'1.3rem', color:'#fff' }}>
+                  {showCreate ? '✨ Create New Event' : '✏️ Update Event'}
+                </h2>
+                <button onClick={() => { setShowCreate(false); setShowUpdate(false); }}
+                  style={{ background:'rgba(255,255,255,0.08)', border:'1px solid rgba(255,255,255,0.16)',
+                    borderRadius:'8px', padding:'6px', cursor:'pointer', color:'rgba(255,255,255,0.60)',
+                    display:'flex', transition:'all 200ms ease' }}
+                  onMouseEnter={e=>{ e.currentTarget.style.background='rgba(239,68,68,0.20)'; e.currentTarget.style.color='#fca5a5'; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.background='rgba(255,255,255,0.08)'; e.currentTarget.style.color='rgba(255,255,255,0.60)'; }}>
+                  <X size={16}/>
                 </button>
               </div>
-              
-              <form onSubmit={handleCreateEvent} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Event Title
-                  </label>
-                  <input
-                    type="text"
-                    value={createEventData.title}
-                    onChange={(e) => setCreateEventData({...createEventData, title: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Description
-                  </label>
-                  <textarea
-                    value={createEventData.description}
-                    onChange={(e) => setCreateEventData({...createEventData, description: e.target.value})}
-                    rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={createEventData.category}
-                    onChange={(e) => setCreateEventData({...createEventData, category: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  >
-                    <option value="">Select Category</option>
-                    <option value="music">Music</option>
-                    <option value="sports">Sports</option>
-                    <option value="arts">Arts & Culture</option>
-                    <option value="business">Business</option>
-                    <option value="food">Food & Drink</option>
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={createEventData.date}
-                    onChange={(e) => setCreateEventData({...createEventData, date: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Location
-                  </label>
-                  <input
-                    type="text"
-                    value={createEventData.location}
-                    onChange={(e) => setCreateEventData({...createEventData, location: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Number of Seats
-                  </label>
-                  <input
-                    type="number"
-                    value={createEventData.seats}
-                    onChange={(e) => setCreateEventData({...createEventData, seats: e.target.value})}
-                    min="1"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Price (Leave empty for free)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={createEventData.price}
-                    onChange={(e) => setCreateEventData({...createEventData, price: e.target.value})}
-                    min="0"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
-                </div>
-                
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateModal(false)}
-                    className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                  >
+              <form onSubmit={showCreate ? handleCreateEvent : handleUpdateEvent}
+                style={{ display:'flex', flexDirection:'column', gap:'1rem' }}>
+                <MField label="Event Title"><MInput value={showCreate?createData.title:updateData.title} required onChange={e=>showCreate?setCreateData({...createData,title:e.target.value}):setUpdateData({...updateData,title:e.target.value})} /></MField>
+                <MField label="Description"><MTextarea value={showCreate?createData.description:updateData.description} onChange={e=>showCreate?setCreateData({...createData,description:e.target.value}):setUpdateData({...updateData,description:e.target.value})} /></MField>
+                <MField label="Category">
+                  <MSelect value={showCreate?createData.category:updateData.category} required onChange={e=>showCreate?setCreateData({...createData,category:e.target.value}):setUpdateData({...updateData,category:e.target.value})}>
+                    <option value="" style={{background:'#1e1b4b'}}>Select Category</option>
+                    {CATS.filter(c=>c!=='all').map(c=><option key={c} value={c} style={{background:'#1e1b4b'}}>{c.charAt(0).toUpperCase()+c.slice(1)}</option>)}
+                  </MSelect>
+                </MField>
+                <MField label={showCreate?"Date & Time":"Date"}>
+                  <MInput type={showCreate?"datetime-local":"date"} required value={showCreate?createData.date:updateData.date} onChange={e=>showCreate?setCreateData({...createData,date:e.target.value}):setUpdateData({...updateData,date:e.target.value})} />
+                </MField>
+                <MField label="Location"><MInput required value={showCreate?createData.location:updateData.location} onChange={e=>showCreate?setCreateData({...createData,location:e.target.value}):setUpdateData({...updateData,location:e.target.value})} /></MField>
+                {showCreate && <MField label="Number of Seats"><MInput type="number" required min="1" value={createData.seats} onChange={e=>setCreateData({...createData,seats:e.target.value})} /></MField>}
+                <MField label="Price (0 = Free)"><MInput type="number" step="0.01" min="0" placeholder="0.00" value={showCreate?createData.price:updateData.price} onChange={e=>showCreate?setCreateData({...createData,price:e.target.value}):setUpdateData({...updateData,price:e.target.value})} /></MField>
+                <div style={{ display:'flex', gap:10, paddingTop:'0.5rem' }}>
+                  <button type="button" onClick={() => { setShowCreate(false); setShowUpdate(false); }}
+                    style={{ flex:1, padding:'11px', borderRadius:'11px', cursor:'pointer',
+                      background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.16)',
+                      color:'rgba(255,255,255,0.75)', fontWeight:600, fontSize:'0.875rem' }}>
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 bg-gradient-to-r from-green-500 to-green-600 text-white px-4 py-2 rounded-lg hover:from-green-600 hover:to-green-700 transition-all disabled:opacity-50"
-                  >
-                    {loading ? 'Creating...' : 'Create Event'}
+                  <button type="submit" disabled={loading}
+                    style={{ flex:1, padding:'11px', borderRadius:'11px', cursor:'pointer', border:'none',
+                      background: showCreate ? 'linear-gradient(135deg,#10b981,#059669)' : 'linear-gradient(135deg,#f59e0b,#d97706)',
+                      color:'#fff', fontWeight:700, fontSize:'0.875rem',
+                      boxShadow: showCreate ? '0 4px 16px rgba(16,185,129,0.40)' : '0 4px 16px rgba(245,158,11,0.40)',
+                      opacity: loading ? 0.6 : 1 }}>
+                    {loading ? 'Saving…' : showCreate ? 'Create Event' : 'Update Event'}
                   </button>
                 </div>
               </form>
@@ -877,129 +520,8 @@ const Dashboard = () => {
           </div>
         </div>
       )}
-      
-      {/* Update Event Modal */}
-      {showUpdateModal && selectedEvent && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-2xl font-bold text-gray-800">Update Event</h2>
-                <button
-                  onClick={() => setShowUpdateModal(false)}
-                  className="text-gray-500 hover:text-gray-700 transition-colors"
-                >
-                  <X className="h-6 w-6" />
-                </button>
-              </div>
-              
-              <form onSubmit={handleUpdateEvent} className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Event Title
-                  </label>
-                  <input
-                    type="text"
-                    value={updateEventData.title}
-                    onChange={(e) => setUpdateEventData({...updateEventData, title: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Description
-                  </label>
-                  <textarea
-                    value={updateEventData.description}
-                    onChange={(e) => setUpdateEventData({...updateEventData, description: e.target.value})}
-                    rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={updateEventData.category}
-                    onChange={(e) => setUpdateEventData({...updateEventData, category: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  >
-                    <option value="">Select Category</option>
-                    <option value="music">Music</option>
-                    <option value="sports">Sports</option>
-                    <option value="arts">Arts & Culture</option>
-                    <option value="business">Business</option>
-                    <option value="food">Food & Drink</option>
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date
-                  </label>
-                  <input
-                    type="date"
-                    value={updateEventData.date}
-                    onChange={(e) => setUpdateEventData({...updateEventData, date: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Location
-                  </label>
-                  <input
-                    type="text"
-                    value={updateEventData.location}
-                    onChange={(e) => setUpdateEventData({...updateEventData, location: e.target.value})}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    required
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Price (Leave empty for free)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={updateEventData.price}
-                    onChange={(e) => setUpdateEventData({...updateEventData, price: e.target.value})}
-                    min="0"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="0.00"
-                  />
-                </div>
-                
-                <div className="flex gap-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowUpdateModal(false)}
-                    className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex-1 bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-4 py-2 rounded-lg hover:from-yellow-600 hover:to-orange-600 transition-all disabled:opacity-50"
-                  >
-                    {loading ? 'Updating...' : 'Update Event'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+
+      <style>{`@keyframes spin { to { transform:rotate(360deg); } } @keyframes pulse-slow { 0%,100%{opacity:0.35;transform:scale(1);}50%{opacity:0.60;transform:scale(1.08);} }`}</style>
     </div>
   );
 };

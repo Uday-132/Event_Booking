@@ -1,40 +1,89 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Shield, Star, Settings, MapPin, Clock, Users, Award, Zap, LogOut } from 'lucide-react';
+import {
+  Calendar, Shield, Star, Settings, MapPin, Clock,
+  Users, Award, Zap, LogOut, ChevronRight, Sparkles,
+  TrendingUp, Globe, ArrowRight, Play
+} from 'lucide-react';
+
+/* ─── tiny hook for mouse-tilt on hero cards ──────────────── */
+const useTilt = () => {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onMove = (e) => {
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width  - 0.5;
+      const y = (e.clientY - r.top)  / r.height - 0.5;
+      el.style.transform = `perspective(900px) rotateY(${x * 14}deg) rotateX(${-y * 10}deg) scale(1.04)`;
+    };
+    const onLeave = () => { el.style.transform = ''; };
+    el.addEventListener('mousemove', onMove);
+    el.addEventListener('mouseleave', onLeave);
+    return () => { el.removeEventListener('mousemove', onMove); el.removeEventListener('mouseleave', onLeave); };
+  }, []);
+  return ref;
+};
+
+const getCookie = (name) => {
+  const v = `; ${document.cookie}`;
+  const p = v.split(`; ${name}=`);
+  if (p.length === 2) return p.pop().split(';').shift();
+  return null;
+};
+
+const FEATURES = [
+  { icon: Zap,      label: 'Instant Booking',       desc: 'Lightning-fast ticket booking in seconds — no queues, no hassle.', color: 'from-blue-500 to-cyan-500',    glow: 'rgba(6,182,212,0.35)' },
+  { icon: Shield,   label: 'Secure Payments',        desc: 'Military-grade encryption and real-time fraud protection.', color: 'from-green-500 to-emerald-500', glow: 'rgba(16,185,129,0.35)' },
+  { icon: Star,     label: 'Smart Recommendations',  desc: 'AI-powered suggestions tuned to your taste and history.', color: 'from-purple-500 to-violet-600', glow: 'rgba(139,92,246,0.35)' },
+  { icon: Users,    label: 'Community',              desc: 'Connect with like-minded people through shared experiences.', color: 'from-orange-500 to-amber-500',  glow: 'rgba(245,158,11,0.35)' },
+  { icon: Settings, label: 'Event Management',       desc: 'Full-featured tools to create and manage your own events.', color: 'from-pink-500 to-rose-600',    glow: 'rgba(236,72,153,0.35)' },
+  { icon: Award,    label: 'Premium Experience',     desc: 'Early access, VIP support and exclusive member perks.', color: 'from-indigo-500 to-blue-600',   glow: 'rgba(99,102,241,0.35)' },
+];
+
+const STATS = [
+  { value: '50K+',  label: 'Happy Customers', icon: Users,      color: 'from-blue-400 to-indigo-500' },
+  { value: '1000+', label: 'Events Monthly',  icon: TrendingUp, color: 'from-purple-400 to-pink-500' },
+  { value: '98%',   label: 'Satisfaction',    icon: Star,       color: 'from-pink-400 to-rose-500'   },
+  { value: '120+',  label: 'Cities Covered',  icon: Globe,      color: 'from-cyan-400 to-blue-500'   },
+];
+
+const FEATURED = [
+  { title: 'Tech Innovation Summit 2025', date: 'March 15 • 9 AM', location: 'San Francisco, CA', cat: 'Technology', price: '$299', gradient: 'from-blue-600 via-indigo-700 to-violet-800', badge: 'bg-blue-500/30 text-blue-200 border-blue-400/40' },
+  { title: 'Summer Music Festival',       date: 'June 20 • 6 PM',  location: 'Austin, TX',         cat: 'Music',      price: '$75',  gradient: 'from-emerald-600 via-teal-700 to-cyan-800',  badge: 'bg-emerald-500/30 text-emerald-200 border-emerald-400/40' },
+  { title: 'Creative Arts Workshop',      date: 'May 10 • 2 PM',   location: 'New York, NY',        cat: 'Arts',       price: '$45',  gradient: 'from-violet-600 via-purple-700 to-fuchsia-800', badge: 'bg-purple-500/30 text-purple-200 border-purple-400/40' },
+];
 
 const Landing = () => {
   const navigate = useNavigate();
+  const heroRef  = useTilt();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
 
-  // Check if user is authenticated on component mount
   useEffect(() => {
-    const checkAuthStatus = () => {
-      const token = getCookie('token');
-      const userData = getCookie('user');
-      
-      if (token && userData) {
-        setIsAuthenticated(true);
-        try {
-          setUser(JSON.parse(userData));
-        } catch (error) {
-          console.error('Error parsing user data:', error);
-        }
-      }
-    };
-    
-    checkAuthStatus();
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Helper function to get cookie value
-  const getCookie = (name) => {
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop().split(';').shift();
-    return null;
-  };
+  useEffect(() => {
+    const onMove = (e) => setMousePos({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight });
+    window.addEventListener('mousemove', onMove, { passive: true });
+    return () => window.removeEventListener('mousemove', onMove);
+  }, []);
 
-  // Function to clear cookies and logout
+  useEffect(() => {
+    const token = getCookie('token');
+    const userData = getCookie('user');
+    if (token && userData) {
+      setIsAuthenticated(true);
+      try { setUser(JSON.parse(userData)); } catch {}
+    }
+  }, []);
+
   const handleLogout = () => {
     document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
     document.cookie = 'user=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
@@ -42,410 +91,427 @@ const Landing = () => {
     setUser(null);
   };
 
-  const handleSignInClick = () => {
-    if (isAuthenticated) {
-      // If authenticated, navigate to dashboard for all users
-      navigate('/dashboard');
-    } else {
-      navigate('/signin');
-    }
-  };
-
-  const handleSignUpClick = () => {
-    if (isAuthenticated) {
-      // If authenticated, navigate to dashboard for all users
-      navigate('/dashboard');
-    } else {
-      navigate('/signin');
-    }
-  };
+  /* Parallax orb offsets */
+  const ox = (mousePos.x - 0.5) * 40;
+  const oy = (mousePos.y - 0.5) * 40;
 
   return (
-    <div className="min-h-screen h-full w-full bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 relative overflow-hidden">
-      {/* Background animated orbs */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-to-br from-blue-400/30 to-purple-400/30 rounded-full blur-xl animate-pulse"></div>
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-to-br from-pink-400/30 to-orange-400/30 rounded-full blur-xl animate-pulse delay-1000"></div>
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-60 h-60 bg-gradient-to-br from-purple-400/20 to-blue-400/20 rounded-full blur-xl animate-pulse delay-500"></div>
+    <div className="min-h-screen w-full relative overflow-hidden" style={{ fontFamily: "'Inter', sans-serif" }}>
+
+      {/* ── Background layer ───────────────────────────────── */}
+      <div className="fixed inset-0 -z-10"
+        style={{ background: 'linear-gradient(145deg,#050816 0%,#0d0b2e 50%,#0a1628 100%)' }} />
+
+      {/* Reactive orbs */}
+      <div className="fixed inset-0 -z-10 pointer-events-none overflow-hidden">
+        <div style={{ transform: `translate(${ox * 0.6}px,${oy * 0.6}px)`, transition: 'transform 0.8s ease-out',
+          position:'absolute', top:'-15%', right:'-12%', width:'560px', height:'560px',
+          borderRadius:'50%', background:'radial-gradient(circle, rgba(99,102,241,0.28) 0%, transparent 70%)',
+          filter:'blur(90px)', animation:'pulse-slow 8s ease-in-out infinite' }} />
+        <div style={{ transform: `translate(${-ox * 0.5}px,${-oy * 0.5}px)`, transition: 'transform 1s ease-out',
+          position:'absolute', bottom:'-15%', left:'-12%', width:'520px', height:'520px',
+          borderRadius:'50%', background:'radial-gradient(circle, rgba(139,92,246,0.22) 0%, transparent 70%)',
+          filter:'blur(90px)', animation:'pulse-slow 10s ease-in-out infinite 2s' }} />
+        <div style={{ transform: `translate(${ox * 0.3}px,${oy * 0.3}px)`, transition: 'transform 1.2s ease-out',
+          position:'absolute', top:'40%', left:'50%', width:'360px', height:'360px',
+          borderRadius:'50%', background:'radial-gradient(circle, rgba(236,72,153,0.18) 0%, transparent 70%)',
+          filter:'blur(80px)', animation:'pulse-slow 12s ease-in-out infinite 4s' }} />
+        {/* Star particles */}
+        {[...Array(20)].map((_, i) => (
+          <div key={i} style={{
+            position:'absolute', width: i%3===0?'2px':'1.5px', height: i%3===0?'2px':'1.5px',
+            borderRadius:'50%', background:'rgba(255,255,255,0.6)',
+            top:`${(i*17+13)%100}%`, left:`${(i*23+7)%100}%`,
+            animation:`pulse-slow ${4 + (i%5)*1.5}s ease-in-out infinite ${i*0.3}s`
+          }} />
+        ))}
       </div>
 
-      {/* Floating particles */}
-      <div className="absolute inset-0">
-        <div className="absolute top-20 left-20 w-2 h-2 bg-blue-400 rounded-full animate-bounce delay-300"></div>
-        <div className="absolute top-40 right-32 w-1 h-1 bg-purple-400 rounded-full animate-bounce delay-700"></div>
-        <div className="absolute bottom-40 left-32 w-3 h-3 bg-pink-400 rounded-full animate-bounce delay-1000"></div>
-        <div className="absolute bottom-20 right-20 w-1 h-1 bg-orange-400 rounded-full animate-bounce delay-500"></div>
-      </div>
+      {/* ── Navbar ─────────────────────────────────────────── */}
+      <nav className="fixed top-0 left-0 right-0 z-50 transition-all duration-400"
+        style={{ background: scrolled ? 'rgba(5,8,22,0.85)' : 'rgba(5,8,22,0.30)',
+          backdropFilter:'blur(28px) saturate(180%)', WebkitBackdropFilter:'blur(28px) saturate(180%)',
+          borderBottom: scrolled ? '1px solid rgba(255,255,255,0.14)' : '1px solid rgba(255,255,255,0.07)',
+          boxShadow: scrolled ? '0 8px 40px rgba(0,0,0,0.50)' : 'none' }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            {/* Logo */}
+            <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
+              <div style={{ width:36, height:36, background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+                borderRadius:'10px', display:'flex', alignItems:'center', justifyContent:'center',
+                boxShadow:'0 0 20px rgba(99,102,241,0.50)' }}>
+                <Calendar className="h-5 w-5 text-white" />
+              </div>
+              <span style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.25rem',
+                background:'linear-gradient(135deg,#a5b4fc,#c084fc,#f472b6)',
+                WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+                EventHub
+              </span>
+            </div>
 
-      <div className="relative z-10 flex flex-col min-h-screen">
-        {/* Glassmorphism Navbar */}
-        <nav className="fixed top-0 left-0 right-0 z-50 bg-white/70 backdrop-blur-lg border-b border-white/30 shadow-xl">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between items-center h-16">
-              <div className="flex items-center">
-                <div className="flex-shrink-0 flex items-center">
-                  <Calendar className="h-8 w-8 text-blue-600" />
-                  <span className="ml-2 text-xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                    EventHub
+            {/* Nav links */}
+            <div className="hidden md:flex items-center gap-1">
+              {['Home','Browse Events','About','Contact'].map(l => (
+                <button key={l} onClick={l === 'Browse Events' ? () => navigate('/dashboard') : undefined}
+                  className="px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200"
+                  style={{ color:'rgba(255,255,255,0.75)' }}
+                  onMouseEnter={e => { e.target.style.color='#fff'; e.target.style.background='rgba(255,255,255,0.08)'; }}
+                  onMouseLeave={e => { e.target.style.color='rgba(255,255,255,0.75)'; e.target.style.background='transparent'; }}>
+                  {l}
+                </button>
+              ))}
+            </div>
+
+            {/* Auth buttons */}
+            <div className="flex items-center gap-3">
+              {isAuthenticated ? (
+                <>
+                  <span style={{ fontSize:'0.875rem', color:'rgba(255,255,255,0.65)' }}>
+                    Hi, <span style={{ color:'#fff', fontWeight:600 }}>{user?.name}</span>
                   </span>
-                </div>
-              </div>
-              
-              <div className="hidden md:block">
-                <div className="ml-10 flex items-baseline space-x-6">
-                  <a href="#" className="text-gray-900 hover:text-blue-600 px-3 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-blue-50 hover:to-blue-100 rounded-lg transform hover:scale-105">
-                    Home
-                  </a>
-                  <button onClick={() => navigate('/dashboard')} className="text-gray-600 hover:text-purple-600 px-3 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-purple-50 hover:to-purple-100 rounded-lg transform hover:scale-105">
-                    Browse Events
+                  <div onClick={() => navigate('/profile')}
+                    style={{ width:34, height:34, borderRadius:'50%', cursor:'pointer',
+                      background:'linear-gradient(135deg,#6366f1,#8b5cf6)',
+                      display:'flex', alignItems:'center', justifyContent:'center',
+                      color:'#fff', fontWeight:700, fontSize:'0.875rem',
+                      boxShadow:'0 0 16px rgba(99,102,241,0.50)',
+                      transition:'transform 200ms ease' }}
+                    onMouseEnter={e => e.currentTarget.style.transform='scale(1.12)'}
+                    onMouseLeave={e => e.currentTarget.style.transform='scale(1)'}>
+                    {user?.name?.charAt(0).toUpperCase()}
+                  </div>
+                  <button onClick={handleLogout}
+                    style={{ display:'flex', alignItems:'center', gap:4, padding:'6px 12px',
+                      borderRadius:'8px', background:'rgba(239,68,68,0.15)',
+                      border:'1px solid rgba(239,68,68,0.30)',
+                      color:'rgba(252,165,165,0.90)', fontSize:'0.8rem',
+                      cursor:'pointer', transition:'all 200ms ease' }}
+                    onMouseEnter={e => { e.currentTarget.style.background='rgba(239,68,68,0.28)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background='rgba(239,68,68,0.15)'; }}>
+                    <LogOut size={13}/> Logout
                   </button>
-                  <a href="#" className="text-gray-600 hover:text-green-600 px-3 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-green-50 hover:to-green-100 rounded-lg transform hover:scale-105">
-                    About
-                  </a>
-                  <a href="#" className="text-gray-600 hover:text-orange-600 px-3 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-orange-50 hover:to-orange-100 rounded-lg transform hover:scale-105">
-                    Contact
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-4">
-                {isAuthenticated ? (
-                  // Authenticated user menu
-                  <>
-                    <div className="flex items-center space-x-3">
-                      <div className="text-sm">
-                        <span className="text-gray-600">Welcome back,</span>
-                        <span className="font-medium text-gray-900 ml-1">{user?.name}</span>
-                      </div>
-                      <button 
-                        onClick={() => navigate('/profile')}
-                        className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-semibold text-sm hover:scale-110 transition-transform cursor-pointer"
-                        title="View Profile"
-                      >
-                        {user?.name?.charAt(0).toUpperCase()}
-                      </button>
-                    </div>
-                    <button 
-                      onClick={() => navigate('/dashboard')}
-                      className="text-gray-700 hover:text-blue-600 px-4 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-blue-50 hover:to-blue-100 rounded-lg transform hover:scale-105"
-                    >
-                      Browse Events
-                    </button>
-                    <button 
-                      onClick={handleLogout}
-                      className="flex items-center text-gray-600 hover:text-red-600 px-4 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-red-50 hover:to-red-100 rounded-lg transform hover:scale-105"
-                    >
-                      <LogOut className="h-4 w-4 mr-1" />
-                      Logout
-                    </button>
-                  </>
-                ) : (
-                  // Non-authenticated user menu
-                  <>
-                    <button 
-                      onClick={handleSignInClick}
-                      className="text-gray-700 hover:text-blue-600 px-4 py-2 text-sm font-medium transition-all duration-300 hover:bg-gradient-to-r hover:from-blue-50 hover:to-blue-100 rounded-lg transform hover:scale-105"
-                    >
-                      Sign In
-                    </button>
-                    <button 
-                      onClick={handleSignUpClick}
-                      className="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 hover:from-blue-600 hover:via-purple-600 hover:to-pink-600 text-white px-6 py-2.5 rounded-xl text-sm font-medium transition-all duration-300 shadow-lg hover:shadow-2xl transform hover:scale-105 border border-white/20"
-                    >
-                      Get Started
-                    </button>
-                  </>
-                )}
-              </div>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => navigate('/signin')}
+                    style={{ padding:'7px 18px', borderRadius:'10px', fontSize:'0.875rem',
+                      background:'rgba(255,255,255,0.07)', border:'1px solid rgba(255,255,255,0.18)',
+                      color:'rgba(255,255,255,0.85)', cursor:'pointer', fontWeight:500,
+                      transition:'all 200ms ease' }}
+                    onMouseEnter={e => { e.currentTarget.style.background='rgba(255,255,255,0.13)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background='rgba(255,255,255,0.07)'; }}>
+                    Sign In
+                  </button>
+                  <button onClick={() => navigate('/signin')}
+                    style={{ padding:'8px 20px', borderRadius:'10px', fontSize:'0.875rem',
+                      background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+                      color:'#fff', cursor:'pointer', fontWeight:600,
+                      boxShadow:'0 4px 20px rgba(99,102,241,0.45)',
+                      transition:'all 280ms ease', border:'none' }}
+                    onMouseEnter={e => { e.currentTarget.style.transform='translateY(-2px) scale(1.04)'; e.currentTarget.style.boxShadow='0 8px 32px rgba(99,102,241,0.60)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 20px rgba(99,102,241,0.45)'; }}>
+                    Get Started
+                  </button>
+                </>
+              )}
             </div>
           </div>
-        </nav>
+        </div>
+      </nav>
 
-        {/* Main Content */}
-        <main className="flex-1 pt-16">
-          {/* Hero Section */}
-          <section className="py-20 px-4 sm:px-6 lg:px-8 text-center">
-            <div className="max-w-7xl mx-auto">
-              <div className="animate-fade-in">
-                <h1 className="text-5xl md:text-7xl font-bold text-gray-900 mb-8 leading-tight">
-                  {isAuthenticated ? (
-                    <>
-                      Welcome Back
-                      <span className="block bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                        {user?.name}!
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Discover Amazing
-                      <span className="block bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                        Events Near You
-                      </span>
-                    </>
-                  )}
-                </h1>
-                <p className="text-xl md:text-2xl text-gray-600 mb-12 max-w-4xl mx-auto leading-relaxed">
-                  {isAuthenticated ? (
-                    `Ready to explore more amazing events? You're logged in as ${user?.role === 'admin' ? 'an administrator' : 'a member'}. 
-                    Discover new experiences and book tickets instantly!`
-                  ) : (
-                    'Join thousands of event enthusiasts and create unforgettable memories. Book tickets instantly, discover new experiences, and connect with your community.'
-                  )}
-                </p>
-                
-                <div className="flex flex-col sm:flex-row gap-6 justify-center mb-16">
-                  {isAuthenticated ? (
-                    <>
-                      <button 
-                        onClick={() => navigate('/dashboard')}
-                        className="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 hover:from-blue-600 hover:via-purple-600 hover:to-pink-600 text-white px-10 py-4 rounded-2xl text-lg font-semibold transition-all duration-300 transform hover:scale-105 shadow-2xl hover:shadow-3xl"
-                      >
-                        Browse Events
-                      </button>
-                      <button 
-                        onClick={() => navigate('/dashboard')}
-                        className="border-2 border-transparent bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 p-0.5 rounded-2xl hover:scale-105 transition-all duration-300"
-                      >
-                        <span className="block bg-white/80 backdrop-blur-lg hover:bg-white/90 text-gray-700 hover:text-gray-900 px-10 py-4 rounded-2xl text-lg font-semibold transition-all duration-300">
-                          View All Events
-                        </span>
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button 
-                        onClick={handleSignUpClick}
-                        className="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 hover:from-blue-600 hover:via-purple-600 hover:to-pink-600 text-white px-10 py-4 rounded-2xl text-lg font-semibold transition-all duration-300 transform hover:scale-105 shadow-2xl hover:shadow-3xl"
-                      >
-                        Explore Events
-                      </button>
-                      <button className="border-2 border-transparent bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 p-0.5 rounded-2xl hover:scale-105 transition-all duration-300">
-                        <span className="block bg-white/80 backdrop-blur-lg hover:bg-white/90 text-gray-700 hover:text-gray-900 px-10 py-4 rounded-2xl text-lg font-semibold transition-all duration-300">
-                          Learn More
-                        </span>
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {/* Stats Section */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-20">
-                  <div className="bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 transform hover:scale-105 transition-all duration-300">
-                    <div className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-2">
-                      50K+
-                    </div>
-                    <div className="text-gray-600 font-medium">Happy Customers</div>
-                  </div>
-                  <div className="bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 transform hover:scale-105 transition-all duration-300">
-                    <div className="text-4xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent mb-2">
-                      1000+
-                    </div>
-                    <div className="text-gray-600 font-medium">Events Monthly</div>
-                  </div>
-                  <div className="bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 transform hover:scale-105 transition-all duration-300">
-                    <div className="text-4xl font-bold bg-gradient-to-r from-pink-600 to-orange-600 bg-clip-text text-transparent mb-2">
-                      98%
-                    </div>
-                    <div className="text-gray-600 font-medium">Satisfaction Rate</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Features Section */}
-          <section className="py-20 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-7xl mx-auto">
-              <div className="text-center mb-16">
-                <h2 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">
-                  Why Choose EventHub?
-                </h2>
-                <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-                  Experience the future of event discovery and booking with our cutting-edge platform
-                </p>
+      {/* ── Hero Section ───────────────────────────────────── */}
+      <section className="relative min-h-screen flex items-center justify-center pt-20 px-4">
+        <div className="max-w-7xl mx-auto w-full">
+          <div className="grid lg:grid-cols-2 gap-16 items-center">
+            {/* Left — text */}
+            <div className="animate-slide-up text-center lg:text-left">
+              <div style={{ display:'inline-flex', alignItems:'center', gap:8, marginBottom:'1.5rem',
+                padding:'6px 16px', borderRadius:'9999px',
+                background:'rgba(99,102,241,0.15)', border:'1px solid rgba(99,102,241,0.35)',
+                color:'#a5b4fc', fontSize:'0.8rem', fontWeight:600 }}>
+                <Sparkles size={13} />
+                {isAuthenticated ? `Welcome back, ${user?.name}!` : 'The #1 Event Platform'}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Zap className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Instant Booking</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    Book tickets in seconds with our lightning-fast booking system. No queues, no hassle.
-                  </p>
-                </div>
-
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-green-500 to-green-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Shield className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Secure Payments</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    Your transactions are protected with military-grade encryption and fraud protection.
-                  </p>
-                </div>
-
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Star className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Smart Recommendations</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    AI-powered recommendations based on your preferences and past event history.
-                  </p>
-                </div>
-
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-orange-500 to-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Users className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Community</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    Connect with like-minded people and build lasting relationships through shared experiences.
-                  </p>
-                </div>
-
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-pink-500 to-pink-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Settings className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Event Management</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    Organize your own events with our comprehensive suite of management tools.
-                  </p>
-                </div>
-
-                <div className="group bg-white/80 backdrop-blur-lg p-8 rounded-2xl shadow-xl border border-white/30 hover:shadow-2xl hover:scale-105 transition-all duration-500">
-                  <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-                    <Award className="h-8 w-8 text-white" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-4 text-center">Premium Experience</h3>
-                  <p className="text-gray-600 text-center leading-relaxed">
-                    Enjoy exclusive perks, early access to tickets, and VIP customer support.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Featured Events Section */}
-          <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white/50 backdrop-blur-sm">
-            <div className="max-w-7xl mx-auto">
-              <div className="text-center mb-16">
-                <h2 className="text-4xl md:text-5xl font-bold text-gray-900 mb-6">
-                  Featured Events
-                </h2>
-                <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-                  Don't miss out on these incredible upcoming events happening near you
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <div className="group bg-white rounded-3xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-500 transform hover:scale-105 border border-gray-100">
-                  <div className="h-64 bg-gradient-to-br from-blue-400 via-blue-500 to-blue-600 relative overflow-hidden">
-                    <div className="absolute inset-0 bg-black/20"></div>
-                    <div className="absolute bottom-4 left-4 right-4">
-                      <div className="bg-white/90 backdrop-blur-sm rounded-lg px-3 py-1 text-sm font-semibold text-blue-600 inline-block">
-                        Technology
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Tech Innovation Summit 2025</h3>
-                    <div className="flex items-center text-gray-600 mb-2">
-                      <Clock className="h-4 w-4 mr-2" />
-                      <span className="text-sm">March 15, 2025 • 9:00 AM</span>
-                    </div>
-                    <div className="flex items-center text-gray-600 mb-4">
-                      <MapPin className="h-4 w-4 mr-2" />
-                      <span className="text-sm">San Francisco, CA</span>
-                    </div>
-                    <button className="w-full bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white py-3 px-6 rounded-xl font-semibold transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl">
-                      Get Tickets
-                    </button>
-                  </div>
-                </div>
-
-                <div className="group bg-white rounded-3xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-500 transform hover:scale-105 border border-gray-100">
-                  <div className="h-64 bg-gradient-to-br from-green-400 via-green-500 to-green-600 relative overflow-hidden">
-                    <div className="absolute inset-0 bg-black/20"></div>
-                    <div className="absolute bottom-4 left-4 right-4">
-                      <div className="bg-white/90 backdrop-blur-sm rounded-lg px-3 py-1 text-sm font-semibold text-green-600 inline-block">
-                        Music
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Summer Music Festival</h3>
-                    <div className="flex items-center text-gray-600 mb-2">
-                      <Clock className="h-4 w-4 mr-2" />
-                      <span className="text-sm">June 20, 2025 • 6:00 PM</span>
-                    </div>
-                    <div className="flex items-center text-gray-600 mb-4">
-                      <MapPin className="h-4 w-4 mr-2" />
-                      <span className="text-sm">Austin, TX</span>
-                    </div>
-                    <button className="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white py-3 px-6 rounded-xl font-semibold transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl">
-                      Get Tickets
-                    </button>
-                  </div>
-                </div>
-
-                <div className="group bg-white rounded-3xl overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-500 transform hover:scale-105 border border-gray-100">
-                  <div className="h-64 bg-gradient-to-br from-purple-400 via-purple-500 to-purple-600 relative overflow-hidden">
-                    <div className="absolute inset-0 bg-black/20"></div>
-                    <div className="absolute bottom-4 left-4 right-4">
-                      <div className="bg-white/90 backdrop-blur-sm rounded-lg px-3 py-1 text-sm font-semibold text-purple-600 inline-block">
-                        Art & Culture
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Creative Arts Workshop</h3>
-                    <div className="flex items-center text-gray-600 mb-2">
-                      <Clock className="h-4 w-4 mr-2" />
-                      <span className="text-sm">May 10, 2025 • 2:00 PM</span>
-                    </div>
-                    <div className="flex items-center text-gray-600 mb-4">
-                      <MapPin className="h-4 w-4 mr-2" />
-                      <span className="text-sm">New York, NY</span>
-                    </div>
-                    <button className="w-full bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white py-3 px-6 rounded-xl font-semibold transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl">
-                      Get Tickets
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        </main>
-
-        {/* Glassmorphism Footer */}
-        <footer className="bg-white/80 backdrop-blur-lg border-t border-white/30 py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center">
-              <div className="flex items-center justify-center mb-6">
-                <Calendar className="h-8 w-8 text-blue-600" />
-                <span className="ml-2 text-2xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
-                  EventHub
+              <h1 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'clamp(2.6rem,6vw,4.5rem)',
+                fontWeight:800, lineHeight:1.08, marginBottom:'1.5rem', color:'#fff' }}>
+                {isAuthenticated ? 'Explore More' : 'Discover'}
+                <span style={{ display:'block',
+                  background:'linear-gradient(135deg,#818cf8 0%,#c084fc 40%,#f472b6 80%)',
+                  WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
+                  backgroundSize:'200% auto', animation:'shimmer 4s linear infinite' }}>
+                  {isAuthenticated ? 'Amazing Events' : 'Amazing Events'}
                 </span>
-              </div>
-              <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
-                Your gateway to amazing experiences. Join millions of event enthusiasts and discover what makes life extraordinary.
+                <span style={{ display:'block', fontSize:'70%', color:'rgba(255,255,255,0.55)',
+                  fontWeight:500, marginTop:'0.25rem' }}>Near You, Right Now</span>
+              </h1>
+
+              <p style={{ fontSize:'1.15rem', color:'rgba(255,255,255,0.65)', lineHeight:1.75,
+                maxWidth:'500px', margin: 'auto auto 2.5rem' }}>
+                {isAuthenticated
+                  ? `You're logged in as ${user?.role === 'admin' ? 'an admin' : 'a member'}. Explore live events and book your next unforgettable experience.`
+                  : 'Join thousands of event enthusiasts. Book tickets instantly, discover experiences, and connect with your community.'}
               </p>
-              <div className="flex justify-center space-x-6 text-gray-500">
-                <a href="#" className="hover:text-blue-600 transition-colors duration-300">Privacy</a>
-                <a href="#" className="hover:text-blue-600 transition-colors duration-300">Terms</a>
-                <a href="#" className="hover:text-blue-600 transition-colors duration-300">Support</a>
+
+              <div style={{ display:'flex', flexWrap:'wrap', gap:'1rem', justifyContent: 'center' }}
+                className="lg:justify-start">
+                <button onClick={() => navigate(isAuthenticated ? '/dashboard' : '/signin')}
+                  style={{ display:'flex', alignItems:'center', gap:8, padding:'14px 32px',
+                    borderRadius:'14px', background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+                    color:'#fff', fontWeight:700, fontSize:'1rem', cursor:'pointer', border:'none',
+                    boxShadow:'0 8px 32px rgba(99,102,241,0.50)', transition:'all 280ms ease' }}
+                  onMouseEnter={e => { e.currentTarget.style.transform='translateY(-4px) scale(1.04)'; e.currentTarget.style.boxShadow='0 16px 48px rgba(99,102,241,0.65)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 8px 32px rgba(99,102,241,0.50)'; }}>
+                  <Zap size={18} />
+                  {isAuthenticated ? 'Browse Events' : 'Explore Now'}
+                  <ArrowRight size={16} />
+                </button>
+                <button onClick={() => navigate('/dashboard')}
+                  style={{ display:'flex', alignItems:'center', gap:8, padding:'14px 32px',
+                    borderRadius:'14px', background:'rgba(255,255,255,0.07)',
+                    border:'1px solid rgba(255,255,255,0.20)',
+                    color:'rgba(255,255,255,0.85)', fontWeight:600, fontSize:'1rem',
+                    cursor:'pointer', backdropFilter:'blur(12px)',
+                    transition:'all 280ms ease' }}
+                  onMouseEnter={e => { e.currentTarget.style.background='rgba(255,255,255,0.13)'; e.currentTarget.style.transform='translateY(-2px)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.background='rgba(255,255,255,0.07)'; e.currentTarget.style.transform=''; }}>
+                  <Play size={16} />
+                  View All Events
+                </button>
               </div>
-              <div className="mt-6 text-sm text-gray-500">
-                © 2025 EventHub. All rights reserved.
+            </div>
+
+            {/* Right — 3D tilt hero card */}
+            <div className="hidden lg:flex justify-center items-center">
+              <div ref={heroRef} style={{ width:'100%', maxWidth:'440px',
+                transition:'transform 0.3s ease-out', transformStyle:'preserve-3d' }}>
+                <div style={{ background:'rgba(255,255,255,0.07)', backdropFilter:'blur(28px)',
+                  WebkitBackdropFilter:'blur(28px)', border:'1px solid rgba(255,255,255,0.18)',
+                  borderRadius:'24px', padding:'2rem', position:'relative', overflow:'hidden',
+                  boxShadow:'0 32px 80px rgba(0,0,0,0.55), 0 0 60px rgba(99,102,241,0.18)' }}>
+                  {/* Shimmer */}
+                  <div style={{ position:'absolute', inset:0, borderRadius:'inherit', pointerEvents:'none',
+                    background:'linear-gradient(135deg,rgba(255,255,255,0.14) 0%,rgba(255,255,255,0.03) 50%,transparent 100%)' }} />
+                  {/* Mini event cards stack */}
+                  {FEATURED.map((ev, i) => (
+                    <div key={i} style={{ display:'flex', alignItems:'center', gap:12, padding:'12px 14px',
+                      borderRadius:'14px', marginBottom: i < 2 ? '10px' : 0,
+                      background:`linear-gradient(135deg,rgba(255,255,255,0.07),rgba(255,255,255,0.03))`,
+                      border:'1px solid rgba(255,255,255,0.12)',
+                      transform:`translateZ(${(i+1)*6}px)`,
+                      animation:`slide-up 0.5s ease both ${i*0.1+0.3}s` }}>
+                      <div style={{ width:44, height:44, borderRadius:'12px', flexShrink:0,
+                        background:`linear-gradient(135deg,${ev.gradient.split(' ')[1]},${ev.gradient.split(' ')[3]})` }} />
+                      <div style={{ flex:1, minWidth:0 }}>
+                        <div style={{ fontSize:'0.8rem', fontWeight:600, color:'#fff', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>{ev.title}</div>
+                        <div style={{ fontSize:'0.7rem', color:'rgba(255,255,255,0.55)', marginTop:2 }}>{ev.date} · {ev.location}</div>
+                      </div>
+                      <div style={{ padding:'3px 10px', borderRadius:'9999px', fontSize:'0.7rem',
+                        fontWeight:700, background:'rgba(99,102,241,0.25)',
+                        border:'1px solid rgba(99,102,241,0.45)', color:'#a5b4fc', flexShrink:0 }}>
+                        {ev.price}
+                      </div>
+                    </div>
+                  ))}
+                  {/* Floating badge */}
+                  <div style={{ position:'absolute', top:-12, right:20, padding:'6px 16px',
+                    borderRadius:'9999px', background:'linear-gradient(135deg,#6366f1,#ec4899)',
+                    color:'#fff', fontSize:'0.75rem', fontWeight:700,
+                    boxShadow:'0 4px 20px rgba(99,102,241,0.55)' }}>
+                    🎟️ Live Booking
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </footer>
-      </div>
+
+          {/* Stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mt-20 animate-slide-up delay-300">
+            {STATS.map(({ value, label, icon: Icon, color }) => (
+              <div key={label} className="glass-card glass-card-shimmer text-center p-6"
+                style={{ borderRadius:'18px' }}>
+                <div style={{ width:44, height:44, borderRadius:'12px', margin:'0 auto 12px',
+                  background:`linear-gradient(135deg,var(--tw-gradient-stops))`,
+                  backgroundImage:`linear-gradient(135deg,${color.split('-')[1] === 'blue' ? '#60a5fa' : color.includes('purple') ? '#a78bfa' : color.includes('pink') ? '#f472b6' : '#67e8f9'},${color.includes('indigo') ? '#818cf8' : color.includes('fuchsia') ? '#e879f9' : color.includes('rose') ? '#fb7185' : '#38bdf8'})`,
+                  display:'flex', alignItems:'center', justifyContent:'center',
+                  boxShadow:`0 8px 24px rgba(0,0,0,0.30)` }}>
+                  <Icon size={20} color="#fff" />
+                </div>
+                <div style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'1.75rem',
+                  fontWeight:800, background:'linear-gradient(135deg,#a5b4fc,#c084fc)',
+                  WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+                  {value}
+                </div>
+                <div style={{ fontSize:'0.8rem', color:'rgba(255,255,255,0.55)', marginTop:4 }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Features Section ───────────────────────────────── */}
+      <section className="py-24 px-4">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-16">
+            <div style={{ display:'inline-flex', alignItems:'center', gap:8, marginBottom:'1rem',
+              padding:'6px 18px', borderRadius:'9999px',
+              background:'rgba(139,92,246,0.15)', border:'1px solid rgba(139,92,246,0.35)',
+              color:'#c4b5fd', fontSize:'0.8rem', fontWeight:600 }}>
+              <Star size={13} /> Why EventHub
+            </div>
+            <h2 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'clamp(2rem,5vw,3rem)',
+              fontWeight:800, color:'#fff', marginBottom:'1rem' }}>
+              Built for the best{' '}
+              <span style={{ background:'linear-gradient(135deg,#818cf8,#c084fc,#f472b6)',
+                WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+                experience
+              </span>
+            </h2>
+            <p style={{ color:'rgba(255,255,255,0.55)', fontSize:'1.1rem', maxWidth:'500px', margin:'0 auto' }}>
+              Everything you need to discover, book, and enjoy events — in one place.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {FEATURES.map(({ icon: Icon, label, desc, color, glow }, i) => (
+              <div key={label} className="glass-card-glow" style={{ padding:'2rem', animationDelay:`${i*0.08}s`,
+                animation:'card-entrance 0.6s ease both', animationDelay:`${i*0.1}s` }}>
+                <div style={{ position:'relative', zIndex:1 }}>
+                  <div style={{ width:56, height:56, borderRadius:'16px', marginBottom:'1.25rem',
+                    background:`linear-gradient(135deg,var(--from,#6366f1),var(--to,#8b5cf6))`,
+                    backgroundImage:`linear-gradient(135deg,${color.split(' ')[0].replace('from-','').includes('blue') ? '#3b82f6' : color.includes('green') ? '#10b981' : color.includes('purple') ? '#8b5cf6' : color.includes('orange') ? '#f59e0b' : color.includes('pink') ? '#ec4899' : '#6366f1'},${color.includes('cyan') ? '#06b6d4' : color.includes('emerald') ? '#059669' : color.includes('violet') ? '#7c3aed' : color.includes('amber') ? '#d97706' : color.includes('rose') ? '#e11d48' : '#4f46e5'})`,
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    boxShadow:`0 12px 32px ${glow}` }}>
+                    <Icon size={26} color="#fff" />
+                  </div>
+                  <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.1rem',
+                    color:'#fff', marginBottom:'0.6rem' }}>{label}</h3>
+                  <p style={{ color:'rgba(255,255,255,0.55)', fontSize:'0.9rem', lineHeight:1.65 }}>{desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Featured Events ─────────────────────────────────── */}
+      <section className="py-24 px-4"
+        style={{ background:'rgba(255,255,255,0.02)', borderTop:'1px solid rgba(255,255,255,0.06)',
+          borderBottom:'1px solid rgba(255,255,255,0.06)' }}>
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-16">
+            <h2 style={{ fontFamily:"'Space Grotesk',sans-serif", fontSize:'clamp(2rem,5vw,3rem)',
+              fontWeight:800, color:'#fff', marginBottom:'1rem' }}>
+              Featured{' '}
+              <span style={{ background:'linear-gradient(135deg,#818cf8,#c084fc,#f472b6)',
+                WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+                Events
+              </span>
+            </h2>
+            <p style={{ color:'rgba(255,255,255,0.55)', fontSize:'1.1rem' }}>
+              Don't miss out on these incredible upcoming experiences
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {FEATURED.map((ev, i) => (
+              <div key={i} className="glass-card overflow-hidden"
+                style={{ borderRadius:'24px', animation:`card-entrance 0.6s ease both ${i*0.15}s` }}>
+                {/* Image area */}
+                <div style={{ height:'220px', position:'relative', overflow:'hidden',
+                  background:`linear-gradient(135deg,${ev.gradient.replace('from-','').replace('via-','').replace('to-','').split('-').map((c,j)=>[`#${j===0?'2563eb':j===1?'4f46e5':'6d28d9'}`]).join(',')})` }}>
+                  <div className={`w-full h-full bg-gradient-to-br ${ev.gradient}`} />
+                  {/* Shimmer overlay */}
+                  <div style={{ position:'absolute', inset:0,
+                    background:'linear-gradient(135deg,rgba(255,255,255,0.15) 0%,transparent 60%)' }} />
+                  {/* Category badge */}
+                  <div style={{ position:'absolute', bottom:14, left:14 }}>
+                    <span className={`badge ${ev.badge}`}>{ev.cat}</span>
+                  </div>
+                  {/* Price */}
+                  <div style={{ position:'absolute', top:14, right:14, padding:'5px 14px',
+                    borderRadius:'9999px', background:'rgba(0,0,0,0.40)', backdropFilter:'blur(8px)',
+                    border:'1px solid rgba(255,255,255,0.20)', color:'#fff',
+                    fontSize:'0.85rem', fontWeight:700 }}>
+                    {ev.price}
+                  </div>
+                </div>
+                {/* Content */}
+                <div style={{ padding:'1.5rem' }}>
+                  <h3 style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700,
+                    fontSize:'1.1rem', color:'#fff', marginBottom:'0.75rem' }}>{ev.title}</h3>
+                  <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:'1.25rem' }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:8, color:'rgba(255,255,255,0.55)', fontSize:'0.85rem' }}>
+                      <Clock size={14} /> {ev.date}
+                    </div>
+                    <div style={{ display:'flex', alignItems:'center', gap:8, color:'rgba(255,255,255,0.55)', fontSize:'0.85rem' }}>
+                      <MapPin size={14} /> {ev.location}
+                    </div>
+                  </div>
+                  <button onClick={() => navigate('/dashboard')}
+                    style={{ width:'100%', padding:'11px', borderRadius:'12px', border:'none',
+                      background:'linear-gradient(135deg,#6366f1,#8b5cf6)', color:'#fff',
+                      fontWeight:600, fontSize:'0.9rem', cursor:'pointer',
+                      transition:'all 240ms ease', boxShadow:'0 4px 16px rgba(99,102,241,0.35)' }}
+                    onMouseEnter={e => { e.currentTarget.style.transform='translateY(-2px)'; e.currentTarget.style.boxShadow='0 8px 28px rgba(99,102,241,0.55)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 16px rgba(99,102,241,0.35)'; }}>
+                    Get Tickets <ChevronRight size={15} style={{ display:'inline', marginLeft:4 }} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="text-center mt-12">
+            <button onClick={() => navigate('/dashboard')}
+              style={{ display:'inline-flex', alignItems:'center', gap:8, padding:'14px 40px',
+                borderRadius:'14px', background:'rgba(255,255,255,0.07)',
+                border:'1px solid rgba(255,255,255,0.18)', color:'rgba(255,255,255,0.85)',
+                fontWeight:600, fontSize:'1rem', cursor:'pointer', transition:'all 260ms ease' }}
+              onMouseEnter={e => { e.currentTarget.style.background='rgba(255,255,255,0.13)'; e.currentTarget.style.transform='translateY(-2px)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background='rgba(255,255,255,0.07)'; e.currentTarget.style.transform=''; }}>
+              View All Events <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Footer ─────────────────────────────────────────── */}
+      <footer style={{ borderTop:'1px solid rgba(255,255,255,0.08)', padding:'3rem 1rem',
+        background:'rgba(255,255,255,0.02)' }}>
+        <div className="max-w-7xl mx-auto text-center">
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:10, marginBottom:'1rem' }}>
+            <div style={{ width:36, height:36, borderRadius:'10px',
+              background:'linear-gradient(135deg,#6366f1,#8b5cf6,#ec4899)',
+              display:'flex', alignItems:'center', justifyContent:'center',
+              boxShadow:'0 0 20px rgba(99,102,241,0.50)' }}>
+              <Calendar size={18} color="#fff" />
+            </div>
+            <span style={{ fontFamily:"'Space Grotesk',sans-serif", fontWeight:700, fontSize:'1.3rem',
+              background:'linear-gradient(135deg,#a5b4fc,#c084fc,#f472b6)',
+              WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>
+              EventHub
+            </span>
+          </div>
+          <p style={{ color:'rgba(255,255,255,0.45)', fontSize:'0.875rem', marginBottom:'1.5rem', maxWidth:'400px', margin:'0 auto 1.5rem' }}>
+            Your gateway to amazing experiences. Join millions of event enthusiasts.
+          </p>
+          <div style={{ display:'flex', justifyContent:'center', gap:'2rem', marginBottom:'1.5rem' }}>
+            {['Privacy','Terms','Support'].map(l => (
+              <a key={l} href="#"
+                style={{ color:'rgba(255,255,255,0.40)', fontSize:'0.875rem', textDecoration:'none',
+                  transition:'color 200ms ease' }}
+                onMouseEnter={e => e.target.style.color='rgba(255,255,255,0.80)'}
+                onMouseLeave={e => e.target.style.color='rgba(255,255,255,0.40)'}>
+                {l}
+              </a>
+            ))}
+          </div>
+          <p style={{ color:'rgba(255,255,255,0.25)', fontSize:'0.8rem' }}>
+            © 2025 EventHub. All rights reserved.
+          </p>
+        </div>
+      </footer>
     </div>
   );
 };

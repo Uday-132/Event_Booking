@@ -1,277 +1,117 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, MapPin, Tag, Users, ArrowLeft, CheckCircle, Clock } from 'lucide-react';
+import {
+  Calendar, MapPin, Tag, ArrowLeft, CheckCircle,
+  Clock, Ticket, DollarSign, Download, Share2,
+  Sparkles, ShieldCheck, Mail, Hash
+} from 'lucide-react';
 
-const PaymentDetails = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [booking, setBooking] = useState(null);
-  const [loading, setLoading] = useState(true);
+/* ─── helpers ─────────────────────────────────────────────── */
+const formatDate = (dateString) => {
+  const d = new Date(dateString);
+  return {
+    date: d.toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' }),
+    time: d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' }),
+  };
+};
+const formatPrice = (p) => (p === 0 || p === '0') ? 'Free' : `$${parseFloat(p).toFixed(2)}`;
 
-  // Get booking data from navigation state
-  const bookingData = location.state?.booking;
-  const eventData = location.state?.event;
+/* ─── tiny confetti burst (pure CSS keyframes via inline style) */
+const ConfettiDot = ({ style }) => (
+  <div style={{ position:'absolute', borderRadius:'50%', ...style,
+    animation:`float ${2.5 + Math.random()*2}s ease-out forwards` }} />
+);
 
+/* ─── animated check ──────────────────────────────────────── */
+const AnimatedCheck = () => {
+  const ref = useRef(null);
   useEffect(() => {
-    if (!bookingData || !eventData) {
-      // Redirect back to dashboard if no booking data
-      navigate('/dashboard');
-      return;
-    }
-
-    setBooking(bookingData);
-    setLoading(false);
-  }, [bookingData, eventData, navigate]);
-
-
-
-  // Format date for display
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return {
-      date: date.toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      }),
-      time: date.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    };
-  };
-
-  // Format price for display
-  const formatPrice = (price) => {
-    if (price === 0 || price === '0') return 'Free';
-    return `$${parseFloat(price).toFixed(2)}`;
-  };
-
-  // Calculate total price
-  const calculateTotal = () => {
-    if (!booking || !eventData) return 0;
-    
-    if (eventData.category?.toLowerCase() === 'concert') {
-      return eventData.price || 0;
-    }
-    return (booking.seats?.length || 1) * (eventData.price || 0);
-  };
-
-
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading payment details...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!booking || !eventData) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-600 mb-4">No booking data found</p>
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700"
-          >
-            Back to Dashboard
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const eventDateTime = formatDate(eventData.date);
-  const showSeatSelection = eventData.category?.toLowerCase() !== 'concert';
-
+    const el = ref.current;
+    if (!el) return;
+    el.style.strokeDasharray = '100';
+    el.style.strokeDashoffset = '100';
+    setTimeout(() => {
+      el.style.transition = 'stroke-dashoffset 0.8s cubic-bezier(0.23,1,0.32,1) 0.3s';
+      el.style.strokeDashoffset = '0';
+    }, 50);
+  }, []);
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4 md:p-6 lg:p-8">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-6">
-          <button
-            onClick={() => navigate('/dashboard')}
-            className="flex items-center text-gray-600 hover:text-gray-800 transition-colors mb-4"
-          >
-            <ArrowLeft className="h-5 w-5 mr-2" />
-            Back to Dashboard
-          </button>
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-800">
-            Payment Confirmation
-          </h1>
-          <p className="text-gray-600 mt-2">
-            Your booking has been confirmed successfully!
-          </p>
-        </div>
-
-        {/* Success Status */}
-        <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-          <div className="flex items-center justify-center mb-4">
-            <CheckCircle className="h-16 w-16 text-green-500" />
-          </div>
-          <div className="text-center">
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Booking Confirmed!</h2>
-            <p className="text-gray-600 mb-4">
-              Your booking ID is: <span className="font-mono font-bold text-blue-600">{booking.id}</span>
-            </p>
-            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-              <p className="text-green-800 text-sm">
-                ✓ Booking confirmation email has been sent<br />
-                ✓ Your seats have been reserved<br />
-                ✓ Payment completed successfully
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Event Details */}
-          <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-            {/* Event Image */}
-            <div className="relative h-48 bg-gray-200 overflow-hidden">
-              {eventData.image ? (
-                <img
-                  src={eventData.image}
-                  alt={eventData.title}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600">
-                  <svg
-                    className="w-16 h-16 text-white opacity-50"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1}
-                      d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
-                </div>
-              )}
-            </div>
-
-            {/* Event Information */}
-            <div className="p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">Event Details</h3>
-              
-              <div className="space-y-3 mb-4">
-                <div className="flex items-center text-gray-600">
-                  <Tag className="h-5 w-5 mr-3 text-blue-500" />
-                  <div>
-                    <div className="font-medium">{eventData.title}</div>
-                    <div className="text-sm text-gray-500 capitalize">{eventData.category}</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center text-gray-600">
-                  <Calendar className="h-5 w-5 mr-3 text-green-500" />
-                  <div>
-                    <div className="font-medium">{eventDateTime.date}</div>
-                    <div className="text-sm text-gray-500">{eventDateTime.time}</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center text-gray-600">
-                  <MapPin className="h-5 w-5 mr-3 text-red-500" />
-                  <span className="font-medium">{eventData.location}</span>
-                </div>
-
-                <div className="flex items-center text-gray-600">
-                  <Clock className="h-5 w-5 mr-3 text-purple-500" />
-                  <span className="font-medium">
-                    {showSeatSelection ? 'Reserved Seating' : 'General Admission'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Description */}
-              <div className="border-t pt-4">
-                <h4 className="font-semibold text-gray-900 mb-2">About this Event</h4>
-                <p className="text-gray-600 text-sm leading-relaxed">
-                  {eventData.description}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Booking Summary */}
-          <div className="space-y-6">
-            {/* Booking Summary */}
-            <div className="bg-white rounded-2xl shadow-lg p-6">
-              <h3 className="text-xl font-bold text-gray-900 mb-4">Booking Summary</h3>
-              
-              <div className="space-y-3 mb-4 pb-4 border-b">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Booking ID</span>
-                  <span className="font-mono font-medium">{booking.id}</span>
-                </div>
-                
-                {showSeatSelection && booking.seats && booking.seats.length > 0 ? (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Seats</span>
-                      <span className="font-medium">
-                        {booking.seats.map(seat => seat.number).join(', ')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Quantity</span>
-                      <span className="font-medium">{booking.seats.length} seat(s)</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Admission Type</span>
-                      <span className="font-medium">General Admission</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Quantity</span>
-                      <span className="font-medium">1 ticket</span>
-                    </div>
-                  </>
-                )}
-                
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Price per ticket</span>
-                  <span className="font-medium">{formatPrice(eventData.price)}</span>
-                </div>
-              </div>
-
-              <div className="flex justify-between text-lg font-bold">
-                <span>Total Paid</span>
-                <span className="text-green-600">{formatPrice(calculateTotal())}</span>
-              </div>
-            </div>
-
-
-
-            {/* Important Information */}
-            <div className="bg-yellow-50 border border-yellow-200 rounded-2xl p-6">
-              <h4 className="font-semibold text-yellow-800 mb-3">Important Information</h4>
-              <div className="text-sm text-yellow-700 space-y-2">
-                <p>• Please arrive 30 minutes before the event start time</p>
-                <p>• Bring a valid ID for event entry</p>
-                <p>• Keep your booking confirmation email handy</p>
-                <p>• This booking is non-refundable</p>
-                <p>• Contact support for any questions about your booking</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <svg viewBox="0 0 52 52" style={{ width:72, height:72 }}>
+      <circle cx="26" cy="26" r="25" fill="none"
+        stroke="rgba(99,102,241,0.20)" strokeWidth="2" />
+      <circle cx="26" cy="26" r="25" fill="none"
+        stroke="url(#cg)" strokeWidth="2.5"
+        strokeDasharray="157" strokeDashoffset="157"
+        style={{ transition:'stroke-dashoffset 1s cubic-bezier(0.23,1,0.32,1)', strokeLinecap:'round' }}
+        ref={useRef(null)} />
+      <path ref={ref} fill="none" stroke="url(#cg)" strokeWidth="3.5"
+        strokeLinecap="round" strokeLinejoin="round" d="M14 27 l9 9 l15-18" />
+      <defs>
+        <linearGradient id="cg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stopColor="#6366f1" />
+          <stop offset="50%"  stopColor="#8b5cf6" />
+          <stop offset="100%" stopColor="#ec4899" />
+        </linearGradient>
+      </defs>
+    </svg>
   );
 };
 
-export default PaymentDetails;
+/* ─── row helper ──────────────────────────────────────────── */
+const Row = ({ label, value, mono, highlight }) => (
+  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center',
+    padding:'10px 0', borderBottom:'1px solid rgba(255,255,255,0.07)' }}>
+    <span style={{ fontSize:'0.85rem', color:'rgba(255,255,255,0.50)' }}>{label}</span>
+    <span style={{
+      fontSize: highlight ? '1.05rem' : '0.875rem',
+      fontWeight: highlight ? 700 : 600,
+      fontFamily: mono ? 'monospace' : 'inherit',
+      color: highlight
+        ? 'transparent'
+        : 'rgba(255,255,255,0.90)',
+      background: highlight
+        ? 'linear-gradient(135deg,#6ee7b7,#34d399)'
+        : 'none',
+      WebkitBackgroundClip: highlight ? 'text' : 'unset',
+      WebkitTextFillColor: highlight ? 'transparent' : 'unset',
+    }}>{value}</span>
+  </div>
+);
+
+/* ─── info row helper ─────────────────────────────────────── */
+const InfoRow = ({ icon: Icon, color, title, sub }) => (
+  <div style={{ display:'flex', alignItems:'center', gap:14, padding:'12px 0',
+    borderBottom:'1px solid rgba(255,255,255,0.07)' }}>
+    <div style={{ width:36, height:36, borderRadius:'10px', flexShrink:0,
+      background:`linear-gradient(135deg,${color[0]},${color[1]})`,
+      display:'flex', alignItems:'center', justifyContent:'center',
+      boxShadow:`0 4px 16px ${color[0]}55` }}>
+      <Icon size={16} color="#fff" />
+    </div>
+    <div>
+      <div style={{ fontSize:'0.875rem', fontWeight:600, color:'rgba(255,255,255,0.90)' }}>{title}</div>
+      {sub && <div style={{ fontSize:'0.775rem', color:'rgba(255,255,255,0.45)', marginTop:2 }}>{sub}</div>}
+    </div>
+  </div>
+);
+
+/* ─── glass panel ─────────────────────────────────────────── */
+const Panel = ({ children, style = {} }) => (
+  <div style={{
+    background:'rgba(255,255,255,0.06)',
+    backdropFilter:'blur(24px) saturate(180%)',
+    WebkitBackdropFilter:'blur(24px) saturate(180%)',
+    border:'1px solid rgba(255,255,255,0.13)',
+    borderRadius:'20px',
+    padding:'1.75rem',
+    boxShadow:'0 8px 40px rgba(0,0,0,0.40), 0 1px 0 rgba(255,255,255,0.07) inset',
+    position:'relative',
+    overflow:'hidden',
+    ...style
+  }}>
+    {/* shimmer */}
+    <div style={{ position:'absolute', inset:0, borderRadius:'inherit', pointerEvents:'none',
+      background:'linear-gradient(135deg,rgba(255,255,255,0.10) 0%,rgba(255,255,255,0.03) 40%,transparent 100%)' }} />
+    <div style={{ position:'relative', zIndex:1 }}>{children}</div>
+  </div>
+);
