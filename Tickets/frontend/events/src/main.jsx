@@ -6,7 +6,8 @@ import Landing from './components/common/landing';
 import SignIn from './components/common/signin';
 import Dashboard from './components/Dashboard';
 import Profile from './components/Profile';
-import PaymentDetails from './components/PaymentDetails';
+
+
 
 const root = document.getElementById('root');
 createRoot(root).render(
@@ -17,7 +18,7 @@ createRoot(root).render(
         <Route path="/signin" element={<SignIn />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/profile" element={<Profile onBack={() => window.history.back()} />} />
-        <Route path="/payment-details" element={<PaymentDetails />} />
+
       </Routes>
     </BrowserRouter>
   </StrictMode>
